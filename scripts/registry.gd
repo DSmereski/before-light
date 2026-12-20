@@ -81,6 +81,23 @@ const MODULES := {
 	"lava_lamp": {"scene": "res://scenes/modules/lava_lamp.tscn", "status": "implemented"},
 	"neon_grid": {"scene": "", "status": "planned"},
 	"wormhole": {"scene": "", "status": "planned"},
+	"cycle": {"scene": "", "status": "planned"},
+	"globe": {"scene": "", "status": "planned"},
+	"guts": {"scene": "", "status": "planned"},
+	"nocturne": {"scene": "", "status": "planned"},
+	"nonsense": {"scene": "", "status": "planned"},
+	"photon": {"scene": "", "status": "planned"},
+	"punch": {"scene": "", "status": "planned"},
+	"raindrop": {"scene": "", "status": "planned"},
+	"ray": {"scene": "", "status": "planned"},
+	"rebound": {"scene": "", "status": "planned"},
+	"splight": {"scene": "", "status": "planned"},
+	"swans": {"scene": "", "status": "planned"},
+	"tunnel": {"scene": "", "status": "planned"},
+	"warp": {"scene": "", "status": "planned"},
+	"wmorph": {"scene": "", "status": "planned"},
+	"you_bet_your_head": {"scene": "", "status": "planned"},
+	"zoom": {"scene": "", "status": "planned"},
 }
 
 static func scene_path(mod: String) -> String:

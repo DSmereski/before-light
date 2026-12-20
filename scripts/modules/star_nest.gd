@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/module_base.gd"
 ## Star Nest — golden phyllotaxis spiral rotating around a burning core.
 
 const N := 1400

@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/module_base.gd"
 ## Mandelbrot — progressive compute-and-zoom, rows painted per frame like the CRT era.
 
 const W := 256

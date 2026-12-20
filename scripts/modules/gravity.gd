@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/module_base.gd"
 ## Gravity — a ballistics toy: balls drop, bounce with restitution, leave trails.
 
 const N := 46

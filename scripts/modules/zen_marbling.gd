@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/module_base.gd"
 ## Zen / Marbling — drifting luminous blobs summed into a flowing field.
 ## Computed at low res every frame and upscaled smooth, like the original's chunky glow.
 
@@ -33,7 +33,6 @@ func _frame(now: float, delta: float, size: Vector2) -> void:
 				0.5 + 0.5 * cos(TAU * (f + 0.00)),
 				0.5 + 0.5 * cos(TAU * (f + 0.35)),
 				0.5 + 0.5 * cos(TAU * (f + 0.62)))
-			col = col.linear_srgb_to_srgb() if false else col
 			_img.set_pixel(x, y, col)
 	if _tex == null:
 		_tex = ImageTexture.create_from_image(_img)

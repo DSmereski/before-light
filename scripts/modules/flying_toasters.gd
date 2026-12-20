@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/module_base.gd"
 ## Flying Toasters — the icon. Procedural chrome toaster + flapping wings,
 ## flocking rightward across the screen with the occasional ejected toast.
 

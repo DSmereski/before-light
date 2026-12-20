@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/module_base.gd"
 ## Lissajous — slowly retuning frequency curves with a rainbow comet trail.
 
 const TRAIL := 500

@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/module_base.gd"
 ## Drunk Lines — wobbling segments drawn between random points, then fading.
 
 const LINES := 10
@@ -33,9 +33,9 @@ func _frame(now: float, delta: float, size: Vector2) -> void:
 			var f := float(i) / float(n)
 			var base: Vector2 = l["a"].lerp(l["b"], minf(f, l["t"]))
 			var wob := sin(f * 9.0 + l["seed"] + now * 2.5) * 18.0 * sin(minf(f, l["t"]) * PI)
-			var dir := (l["b"] - l["a"]).normalized().orthogonal()
+			var dir: Vector2 = (l["b"] - l["a"]).normalized().orthogonal()
 			pts.append(base + dir * wob)
-		var fade := clampf(1.0 - (l["life"] - 2.0), 0.0, 1.0) if l["life"] > 2.0 else 1.0
+		var fade: float = clampf(1.0 - (l["life"] - 2.0), 0.0, 1.0) if l["life"] > 2.0 else 1.0
 		var cols := PackedColorArray()
 		for i in pts.size():
 			cols.append(Color.from_hsv(fmod(l["hue"] + float(i) * 0.02, 1.0), 0.75, 0.95, fade))

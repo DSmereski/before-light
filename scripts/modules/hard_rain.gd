@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/module_base.gd"
 ## Hard Rain — slanted rain streaks, splash arcs at the ground line, lightning events.
 
 const DROPS := 420
@@ -41,13 +41,13 @@ func _frame(now: float, delta: float, size: Vector2) -> void:
 			_splashes.append({"p": Vector2(d["p"].x, size.y * _rng.randf_range(0.86, 0.99)), "t": 0.0})
 			var nd := _mk()
 			d["p"] = nd["p"]; d["len"] = nd["len"]; d["spd"] = nd["spd"]
-		var tail := Vector2(wind, 1.0).normalized() * d["len"]
+		var tail: Vector2 = Vector2(wind, 1.0).normalized() * d["len"]
 		draw_line(d["p"] - tail, d["p"], Color(0.75, 0.85, 1.0, 0.4), 1.0)
 	var keep: Array[Dictionary] = []
 	for s2 in _splashes:
 		s2["t"] += delta
 		if s2["t"] < 0.5:
-			var r := 2.0 + s2["t"] * 26.0
+			var r: float = 2.0 + s2["t"] * 26.0
 			draw_arc(s2["p"], r, PI, TAU, 12, Color(0.8, 0.9, 1.0, 0.5 * (1.0 - s2["t"] * 2.0)), 1.0)
 			keep.append(s2)
 	_splashes = keep

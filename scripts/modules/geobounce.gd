@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/module_base.gd"
 ## GeoBounce — spinning polygons ricocheting off the edges over a fading canvas.
 
 var _shapes: Array[Dictionary] = []
@@ -27,7 +27,7 @@ func _frame(now: float, delta: float, size: Vector2) -> void:
 		s["rot"] += s["spin"] * delta
 		var pts := PackedVector2Array()
 		for k in s["sides"] + 1:
-			var ang := s["rot"] + TAU * float(k) / float(s["sides"])
+			var ang: float = s["rot"] + TAU * float(k) / float(s["sides"])
 			pts.append(pos + Vector2(cos(ang), sin(ang)) * s["r"])
 		draw_colored_polygon(pts, Color.from_hsv(s["hue"], 0.8, 0.9, 0.85))
 		draw_polyline(pts, Color(1, 1, 1, 0.9), 1.5)

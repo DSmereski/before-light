@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://scripts/module_base.gd"
 ## Classic Starfield — warp through a star field. Ultrawide-safe projection.
 
 const COUNT := 700
@@ -9,6 +9,8 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.seed = 0xB4
+	_xy.resize(COUNT)
+	_z.resize(COUNT)
 	for i in COUNT:
 		_respawn(i, true)
 

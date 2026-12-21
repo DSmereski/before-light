@@ -14,6 +14,7 @@ static var _cache: Dictionary = {}
 
 var module_name: String = ""
 var _meta: Dictionary = {}
+var _bmp_meta: Dictionary = {}
 var _sheets: Dictionary = {}
 var _atlases: Dictionary = {}
 
@@ -35,10 +36,21 @@ func _load(mod: String) -> void:
 		push_error("AdArt: missing " + path)
 		return
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if typeof(parsed) != TYPE_DICTIONARY or not parsed.has("sequences"):
+	if typeof(parsed) != TYPE_DICTIONARY:
 		push_error("AdArt: unreadable index.json in " + ROOT + mod)
 		return
-	_meta = parsed["sequences"]
+	# Two index formats exist in the ripped set: `sequences` (one sheet PNG per
+	# animation, frames are sub-rects) and `bitmaps` (one PNG per picture, as
+	# BORIS.AD). A module can have either, so accept both.
+	var seqs: Variant = parsed.get("sequences", {})
+	var bmps: Variant = parsed.get("bitmaps", {})
+	if typeof(seqs) == TYPE_DICTIONARY:
+		_meta = seqs
+	if typeof(bmps) == TYPE_DICTIONARY:
+		_bmp_meta = bmps
+	if _meta.is_empty() and _bmp_meta.is_empty():
+		push_error("AdArt: index.json has neither sequences nor bitmaps in " + ROOT + mod)
+		return
 
 
 func has_sequence(seq: String) -> bool:
@@ -58,6 +70,58 @@ func seq_size(seq: String) -> Vector2:
 		return Vector2.ZERO
 	var m: Dictionary = _meta[seq]
 	return Vector2(float(m.get("w", 0)), float(m.get("h", 0)))
+
+
+## Draw a whole single-image bitmap (the `bitmaps` index format, e.g. BORIS.AD),
+## anchored either at its bottom-centre (feet on `pos`) or at its centre.
+## Mirroring matches the original: mirror about `pos.x`, not about the texture's
+## own left edge. `scale` is the integer pixel scale the module used.
+func draw_bitmap(
+	cv: CanvasItem,
+	id: String,
+	pos: Vector2,
+	flip: bool = false,
+	scale: float = 1.0,
+	anchor_middle: bool = false
+) -> void:
+	draw_bitmap_tinted(cv, id, pos, flip, scale, anchor_middle, Color.WHITE)
+
+
+## As draw_bitmap(), with a modulate — used for Boris' Color-off grey.
+func draw_bitmap_tinted(
+	cv: CanvasItem,
+	id: String,
+	pos: Vector2,
+	flip: bool,
+	scale: float,
+	anchor_middle: bool,
+	modulate: Color
+) -> void:
+	var tex: Texture2D = _bitmap(id)
+	if tex == null:
+		return
+	var s := scale if scale > 0.0 else 1.0
+	var dest := Vector2(tex.get_width(), tex.get_height()) * s
+	var top_left := Vector2(pos.x - dest.x / 2.0, pos.y - dest.y if not anchor_middle else pos.y - dest.y / 2.0)
+	if flip:
+		cv.draw_set_transform_matrix(Transform2D(Vector2(-1.0, 0.0), Vector2(0.0, 1.0), Vector2(pos.x, 0.0)))
+		cv.draw_texture_rect(tex, Rect2(Vector2(-pos.x - dest.x / 2.0, top_left.y), dest), false, modulate)
+		cv.draw_set_transform_matrix(Transform2D())
+	else:
+		cv.draw_texture_rect(tex, Rect2(top_left.round(), dest), false, modulate)
+
+
+func _bitmap(id: String) -> Texture2D:
+	var key := "bmp:" + id
+	if _sheets.has(key):
+		return _sheets[key]
+	var tex: Texture2D = null
+	var fname := str(_bmp_meta.get(id, {}).get("file", id + ".png"))
+	var p := ROOT + module_name + "/" + fname
+	if ResourceLoader.exists(p):
+		tex = load(p)
+	_sheets[key] = tex
+	return tex
 
 
 func _sheet(seq: String) -> Texture2D:

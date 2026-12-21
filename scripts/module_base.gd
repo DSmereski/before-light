@@ -5,10 +5,12 @@ extends Node2D
 
 var elapsed: float = 0.0
 var _last_delta: float = 0.0
+## Global playback speed; set by main.gd/app.gd from user settings.
+@export var speed_scale: float = 1.0
 
 func _process(delta: float) -> void:
-	elapsed += delta
-	_last_delta = delta
+	elapsed += delta * speed_scale
+	_last_delta = delta * speed_scale
 	queue_redraw()
 
 func _draw() -> void:

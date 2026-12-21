@@ -51,6 +51,7 @@ func _rebuild_windows() -> void:
 	_current = load(Registry.scene_path(root_mod)).instantiate()
 	if "speed_scale" in _current:
 		_current.speed_scale = Settings.speed()
+	Settings.apply_module_params(_current, root_mod)
 	add_child(_current)
 	for i in range(1, count):
 		var w := Window.new()
@@ -63,6 +64,7 @@ func _rebuild_windows() -> void:
 			var inst: Node = load(Registry.scene_path(m)).instantiate()
 			if "speed_scale" in inst:
 				inst.speed_scale = Settings.speed()
+			Settings.apply_module_params(inst, m)
 			w.add_child(inst)
 		_extra_windows.append(w)
 	_slide_t = 0.0

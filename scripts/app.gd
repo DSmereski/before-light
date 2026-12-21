@@ -17,6 +17,7 @@ var _cur_monitor := 0
 var _mon_opt: OptionButton = null
 var _res_opt: OptionButton = null
 var _mod_opt: OptionButton = null
+var _mod_section: VBoxContainer = null   # per-module params controls (rebuilt on select)
 
 func _ready() -> void:
 	for k in Registry.MODULES:
@@ -93,6 +94,10 @@ func _build_ui() -> void:
 	slider.value_changed.connect(func(v: float): speed_lbl.text = "%.2fx" % v)
 	speed_row.add_child(speed_lbl)
 
+	# Per-module controls (rebuilt whenever the selection changes; empty
+	# until the selected module exposes a `params` dict).
+	_mod_section = VBoxContainer.new()
+	right.add_child(_mod_section)
 	right.add_child(_h("Monitors"))
 	var mon_opt := OptionButton.new()
 	for i in DisplayServer.get_screen_count():
@@ -149,10 +154,6 @@ func _build_ui() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(hint)
 
-	var note := Label.new()
-	note.text = "Per-module settings arrive per module;\nglobal speed applies to all."
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	right.add_child(note)
 
 func _h(text: String) -> Label:
 	var l := Label.new()
@@ -213,6 +214,8 @@ func _select(name: String) -> void:
 	if "speed_scale" in _preview_inst:
 		_preview_inst.speed_scale = Settings.speed()
 	_preview_root.add_child(_preview_inst)
+	Settings.apply_module_params(_preview_inst, name)
+	_rebuild_module_controls()
 
 func _launch_wallpaper() -> void:
 	if _selected.is_empty():
@@ -220,3 +223,96 @@ func _launch_wallpaper() -> void:
 	var exe := OS.get_executable_path()
 	var proj := ProjectSettings.globalize_path("res://")
 	OS.create_process(exe, PackedStringArray(["--path", proj, "res://scenes/main.tscn", "--", _selected]))
+
+## Rebuild the right-panel controls for the selected module's `params` dict.
+func _rebuild_module_controls() -> void:
+	if _mod_section == null:
+		return
+	for c in _mod_section.get_children():
+		c.queue_free()
+	if _preview_inst == null or not ("params" in _preview_inst):
+		return
+	if not (_preview_inst.params is Dictionary):
+		return
+	var params: Dictionary = _preview_inst.params
+	if params.is_empty():
+		return
+	_mod_section.add_child(_h("Module settings"))
+	for key in params.keys():
+		_mod_section.add_child(_param_row(key, params[key]))
+
+## One settings row for a single param. Plain scalars get an inferred slider
+## range; modules may instead use {"value": x, "min": a, "max": b, "step": s}.
+func _param_row(key: String, raw) -> Control:
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	var val = raw
+	var vmin := -1.0
+	var vmax := 1.0
+	var vstep := 0.0
+	var meta: bool = raw is Dictionary and raw.has("value")
+	if meta:
+		val = raw["value"]
+		vmin = float(raw.get("min", -abs(float(val)) * 2.0 - 1.0))
+		vmax = float(raw.get("max", abs(float(val)) * 2.0 + 1.0))
+		vstep = float(raw.get("step", 0.0))
+	var lbl := Label.new()
+	lbl.text = key.replace("_", " ").capitalize()
+	row.add_child(lbl)
+	if val is bool:
+		var cb := CheckButton.new()
+		cb.button_pressed = val
+		cb.toggled.connect(func(on: bool): _set_param(key, on))
+		row.add_child(cb)
+	elif val is Color:
+		var cp := ColorPickerButton.new()
+		cp.color = val
+		cp.color_changed.connect(func(c: Color): _set_param(key, c))
+		row.add_child(cp)
+	elif val is int or val is float:
+		if not meta:
+			var lim := maxf(2.0, absf(float(val)) * 2.0)
+			vmin = -lim
+			vmax = lim
+		var hrow := HBoxContainer.new()
+		if val is int:
+			var sb := SpinBox.new()
+			sb.min_value = vmin
+			sb.max_value = vmax
+			sb.step = 1.0 if vstep <= 0.0 else vstep
+			sb.value = val
+			sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sb.value_changed.connect(func(v: float): _set_param(key, int(v)))
+			hrow.add_child(sb)
+		else:
+			var sl := HSlider.new()
+			sl.min_value = vmin
+			sl.max_value = vmax
+			sl.step = 0.01 if vstep <= 0.0 else vstep
+			sl.value = val
+			sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var vl := Label.new()
+			vl.text = "%.2f" % val
+			sl.value_changed.connect(func(v: float):
+				vl.text = "%.2f" % v
+				_set_param(key, v))
+			hrow.add_child(sl)
+			hrow.add_child(vl)
+		row.add_child(hrow)
+	elif val is String:
+		var le := LineEdit.new()
+		le.text = val
+		le.text_changed.connect(func(t: String): _set_param(key, t))
+		row.add_child(le)
+	else:
+		lbl.text += " (unsupported)"
+	return row
+
+func _set_param(key: String, value) -> void:
+	if _selected.is_empty() or _preview_inst == null:
+		return
+	if not ("params" in _preview_inst) or not (_preview_inst.params is Dictionary):
+		return
+	var params: Dictionary = _preview_inst.params
+	params[key] = value
+	Settings.set_module_param(_selected, key, value)

@@ -50,3 +50,21 @@ static func last_module() -> String:
 
 static func set_last_module(name: String) -> void:
 	set_value("last_module", name)
+
+## Per-module parameter overrides (section "modules", key "<module>/<param>").
+static func set_module_param(module_name: String, param: String, value) -> void:
+	_config().set_value("modules", "%s/%s" % [module_name, param], value)
+	_cfg.save("user://before_light.cfg")
+
+## Apply saved overrides onto a module instance that exposes a `params` dict.
+## Modules read their params every frame, so changes apply live.
+static func apply_module_params(inst: Node, module_name: String) -> void:
+	if inst == null or not ("params" in inst):
+		return
+	if not (inst.params is Dictionary):
+		return
+	var p: Dictionary = inst.params
+	for key in p.keys():
+		var k := "%s/%s" % [module_name, key]
+		if _config().has_section_key("modules", k):
+			p[key] = _config().get_value("modules", k)

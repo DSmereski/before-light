@@ -1,0 +1,653 @@
+[
+ {
+  "module": "starfield",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "flying_toasters",
+  "in_wiki_catalog": true,
+  "art": "toasters-40",
+  "js": "toasters-40",
+  "kind": "sprite"
+ },
+ {
+  "module": "zen_marbling",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "star_nest",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "drunk_lines",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "lissajous",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "geobounce",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "geobounce",
+  "kind": "procedural"
+ },
+ {
+  "module": "gravity",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "gravity",
+  "kind": "procedural"
+ },
+ {
+  "module": "mandelbrot",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "mandelbrot",
+  "kind": "procedural"
+ },
+ {
+  "module": "hard_rain",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "artist",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "artist",
+  "kind": "procedural"
+ },
+ {
+  "module": "bad_dog",
+  "in_wiki_catalog": true,
+  "art": "baddog3",
+  "js": "baddog",
+  "kind": "sprite"
+ },
+ {
+  "module": "bogglin",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "boris",
+  "in_wiki_catalog": true,
+  "art": "boris",
+  "js": "boris",
+  "kind": "sprite"
+ },
+ {
+  "module": "bouncing_ball",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "bugs",
+  "in_wiki_catalog": true,
+  "art": "bugs",
+  "js": "bugs",
+  "kind": "sprite"
+ },
+ {
+  "module": "bulge",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "chameleon",
+  "in_wiki_catalog": false,
+  "art": "cham",
+  "js": "cham",
+  "kind": "sprite"
+ },
+ {
+  "module": "clocks",
+  "in_wiki_catalog": true,
+  "art": "clocks",
+  "js": "clocks",
+  "kind": "sprite"
+ },
+ {
+  "module": "confetti_factory",
+  "in_wiki_catalog": true,
+  "art": "confetti",
+  "js": "confetti",
+  "kind": "sprite"
+ },
+ {
+  "module": "daredevil_dan",
+  "in_wiki_catalog": true,
+  "art": "daredevi",
+  "js": "daredevil",
+  "kind": "sprite"
+ },
+ {
+  "module": "dominoes",
+  "in_wiki_catalog": true,
+  "art": "dominoes",
+  "js": "dominoes",
+  "kind": "sprite"
+ },
+ {
+  "module": "doodles",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "dos_shell",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "dosshell",
+  "kind": "procedural"
+ },
+ {
+  "module": "dots",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "down_the_drain",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "draino",
+  "kind": "procedural"
+ },
+ {
+  "module": "einstein",
+  "in_wiki_catalog": true,
+  "art": "einstein",
+  "js": "einstein",
+  "kind": "sprite"
+ },
+ {
+  "module": "fade_away",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "fish_pro",
+  "in_wiki_catalog": true,
+  "art": "fishpro",
+  "js": "fishpro",
+  "kind": "sprite"
+ },
+ {
+  "module": "flocks",
+  "in_wiki_catalog": true,
+  "art": "flocks",
+  "js": "flocks",
+  "kind": "sprite"
+ },
+ {
+  "module": "flying_toilets",
+  "in_wiki_catalog": false,
+  "art": "toilets",
+  "js": "toilets",
+  "kind": "sprite"
+ },
+ {
+  "module": "fractal_forest",
+  "in_wiki_catalog": true,
+  "art": "fractal",
+  "js": "fractal",
+  "kind": "sprite"
+ },
+ {
+  "module": "frankenscreen",
+  "in_wiki_catalog": false,
+  "art": "franken",
+  "js": "franken",
+  "kind": "sprite"
+ },
+ {
+  "module": "frost_and_fire",
+  "in_wiki_catalog": true,
+  "art": "frost",
+  "js": "frost",
+  "kind": "sprite"
+ },
+ {
+  "module": "hall_of_mirrors",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "hallucinations",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "hula_twins",
+  "in_wiki_catalog": true,
+  "art": "hula",
+  "js": "hula",
+  "kind": "sprite"
+ },
+ {
+  "module": "lasers",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "logo",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "lunatic_fringe",
+  "in_wiki_catalog": true,
+  "art": "lunatic",
+  "js": "lunatic",
+  "kind": "sprite"
+ },
+ {
+  "module": "magic",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "marbles",
+  "in_wiki_catalog": true,
+  "art": "marbles",
+  "js": "marbles-40",
+  "kind": "sprite"
+ },
+ {
+  "module": "meadow",
+  "in_wiki_catalog": true,
+  "art": "meadow",
+  "js": "meadow",
+  "kind": "sprite"
+ },
+ {
+  "module": "messages",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "messages",
+  "kind": "procedural"
+ },
+ {
+  "module": "mikes_so_called_life",
+  "in_wiki_catalog": false,
+  "art": "mikes",
+  "js": "mikes",
+  "kind": "sprite"
+ },
+ {
+  "module": "modern_art",
+  "in_wiki_catalog": true,
+  "art": "modern",
+  "js": "modern",
+  "kind": "sprite"
+ },
+ {
+  "module": "mondrian",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "mosaic",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "mountains",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "mountains",
+  "kind": "procedural"
+ },
+ {
+  "module": "mowin_man",
+  "in_wiki_catalog": true,
+  "art": "mowin",
+  "js": "mowin",
+  "kind": "sprite"
+ },
+ {
+  "module": "nirvana",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "nirvana",
+  "kind": "procedural"
+ },
+ {
+  "module": "pipes",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "puzzle",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "puzzle",
+  "kind": "procedural"
+ },
+ {
+  "module": "rat_race",
+  "in_wiki_catalog": true,
+  "art": "ratrace",
+  "js": "ratrace",
+  "kind": "sprite"
+ },
+ {
+  "module": "rose",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "rose",
+  "kind": "procedural"
+ },
+ {
+  "module": "satori",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "satori",
+  "kind": "procedural"
+ },
+ {
+  "module": "slide_show",
+  "in_wiki_catalog": true,
+  "art": "slide",
+  "js": "slide",
+  "kind": "sprite"
+ },
+ {
+  "module": "spheres",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "spheres",
+  "kind": "procedural"
+ },
+ {
+  "module": "stained_glass",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "stained",
+  "kind": "procedural"
+ },
+ {
+  "module": "twiddle",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "slits",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "particles",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "dikes",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "textured_balls",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "x_ray_dog",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "alien_flagellation",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "galaxies",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "volcano",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "dna",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "rocketry",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "morphing_text",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "snowfall",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "fireplace",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "lava_lamp",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "neon_grid",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "wormhole",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "cycle",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "globe",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "globe",
+  "kind": "procedural"
+ },
+ {
+  "module": "guts",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "nocturne",
+  "in_wiki_catalog": false,
+  "art": "nocturne",
+  "js": "nocturne",
+  "kind": "sprite"
+ },
+ {
+  "module": "nonsense",
+  "in_wiki_catalog": true,
+  "art": "nonsense",
+  "js": "nonsense",
+  "kind": "sprite"
+ },
+ {
+  "module": "photon",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "photon",
+  "kind": "procedural"
+ },
+ {
+  "module": "punch",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": "punch",
+  "kind": "procedural"
+ },
+ {
+  "module": "raindrop",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "ray",
+  "in_wiki_catalog": false,
+  "art": "ray",
+  "js": "ray",
+  "kind": "sprite"
+ },
+ {
+  "module": "rebound",
+  "in_wiki_catalog": true,
+  "art": "rebound",
+  "js": "rebound",
+  "kind": "sprite"
+ },
+ {
+  "module": "splight",
+  "in_wiki_catalog": false,
+  "art": null,
+  "js": null,
+  "kind": null
+ },
+ {
+  "module": "swans",
+  "in_wiki_catalog": false,
+  "art": "swans",
+  "js": "swans",
+  "kind": "sprite"
+ },
+ {
+  "module": "tunnel",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "tunnel",
+  "kind": "procedural"
+ },
+ {
+  "module": "warp",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "warp",
+  "kind": "procedural"
+ },
+ {
+  "module": "wmorph",
+  "in_wiki_catalog": false,
+  "art": "wmorph",
+  "js": null,
+  "kind": "sprite"
+ },
+ {
+  "module": "you_bet_your_head",
+  "in_wiki_catalog": true,
+  "art": "ybyh",
+  "js": "ybyh",
+  "kind": "sprite"
+ },
+ {
+  "module": "zoom",
+  "in_wiki_catalog": true,
+  "art": null,
+  "js": "zoom",
+  "kind": "procedural"
+ }
+]

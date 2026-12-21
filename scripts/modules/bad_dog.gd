@@ -1,107 +1,389 @@
 extends "res://scripts/module_base.gd"
-## Bad Dog — the white mutt with the black-ringed eye patrols the bottom
-## edge while fresh dirt piles erupt along his path and his tail never stops.
+## Bad Dog! — BADDOG3.AD (1994, After Dark 3.0), ported from the module itself.
+##
+## Its own description: "Watch out! There's a precocious puppy loose on your
+## desktop. Don't worry, he's had all his shots and he doesn't really trash
+## anything on your computer. Or at least, we don't think he does..."
+## Programming by Paul Meyer. Art and Dog concept by Laurence Arcadias.
+##
+## The module had no choreography resource — the choreography *was* the code
+## (PerformCables, PerformAppearInHole, PerformPeekaboo, PerformBiteFolder,
+## DecideRunAway). This is that code ported: he runs on, shakes himself, sniffs
+## about, digs (the dirt piles up and stays), stands up and claws a hole in the
+## screen, dives in, comes up with a cable in his teeth, noses the waste basket
+## on from the edge of the screen and later knocks it over.
+##
+## Recorded pace: 14 fps, 9.5 px a frame while running, black desktop behind
+## (the original drew onto whatever was on screen). "Discipline" scales how much
+## mischief he gets up to and how much mess he's allowed to leave behind.
 
-@export var walk_speed := 0.07  # fraction of screen width per second
-var _dir: float = 1.0
-var _x: float = 0.2
-var _next_dig: float = 1.2
-var _piles: Array[Dictionary] = []
-var _dirt: Array[Dictionary] = []
+@export var params := {
+	"discipline": 2,          # 0 Lax, 1 Easygoing, 2 Moderate, 3 Strict, 4 Dictatorial
+	"freeze_motion": false,
+	"shuffle_behaviors": true,
+	"debug": 0,               # 0 All, 3 Trash, 4 Inside Desk, 7 Good, 8 Non-desktop
+}
+
+const ART := "baddog3"
+const FPS := 14.0
+const RUN := 9.5  # pixels a frame while running
+
+const MISCHIEF := [0.8, 0.65, 0.5, 0.35, 0.2]
+const MESS := [14, 10, 7, 4, 2]
+const CATEGORY := {3: "trash", 4: "inside", 6: "dig", 7: "good", 8: "inside"}
+
 var _rng := RandomNumberGenerator.new()
 
+var _mischief: float = 0.5
+var _mess: int = 7
+var _freeze := false
+var _shuffle := true
+var _only: String = ""
+
+var _size := Vector2.ZERO
+var _marks: Array = []          # each entry: Array of sprites (dirt piles, holes)
+var _basket: Variant = null     # {"x":..,"y":..} or null
+var _frames: Array = []         # current act: Array of frames, each an Array of sprites
+var _pending: Dictionary = {}
+var _f := 0
+var _acc := 0.0
+var _turn := 0
+var _inside: Variant = null
+var _rest := 1.0
+
+
 func _ready() -> void:
-	_rng.seed = 0xBADBEEF
+	_rng.seed = 0xBAD606
+	_read_params()
+
+
+func _read_params() -> void:
+	var d := clampi(int(params.get("discipline", 2)), 0, 4)
+	_mischief = float(MISCHIEF[d])
+	_mess = int(MESS[d])
+	_freeze = bool(params.get("freeze_motion", false))
+	_shuffle = bool(params.get("shuffle_behaviors", true))
+	var dbg := clampi(int(params.get("debug", 0)), 0, 8)
+	_only = str(CATEGORY.get(dbg, ""))
+
 
 func _frame(now: float, delta: float, size: Vector2) -> void:
-	var bg := Gradient.new()
-	bg.set_color(0, Color(0.05, 0.07, 0.13))
-	bg.set_color(1, Color(0.13, 0.10, 0.19))
-	var gt := GradientTexture2D.new(); gt.gradient = bg; gt.fill = 1
-	draw_texture_rect(gt, Rect2(Vector2.ZERO, size), false)
-	var ground_y: float = size.y * 0.88
-	draw_rect(Rect2(Vector2(0, ground_y), Vector2(size.x, size.y - ground_y)), Color(0.11, 0.09, 0.13), true)
-	_x += _dir * walk_speed * delta
-	if _x > 0.93:
-		_dir = -1.0
-	elif _x < 0.07:
-		_dir = 1.0
-	_next_dig -= delta
-	if _next_dig <= 0.0:
-		_next_dig = _rng.randf_range(1.5, 3.2)
-		_piles.append({"x": _x, "t": 0.0})
-		for i in 7:
-			_dirt.append({
-				"p": Vector2(_x, 0.88),
-				"v": Vector2(_rng.randf_range(-0.12, 0.12), -_rng.randf_range(0.18, 0.40)),
-				"t": 0.0,
-				"s": _rng.randf_range(2.0, 5.0),
-			})
-	for p in _piles:
-		var pt: float = p["t"]
-		p["t"] = pt + delta
-		var px: float = p["x"] * size.x
-		var grow: float = minf(pt / 0.35, 1.0)
-		var fade: float = 1.0 if pt < 1.0 else clampf(1.0 - (pt - 1.0) / 0.6, 0.0, 1.0)
-		var w: float = 48.0 * grow
-		var h: float = 16.0 * grow
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(px - w, ground_y), Vector2(px - w * 0.45, ground_y - h),
-			Vector2(px, ground_y - h * 1.45), Vector2(px + w * 0.45, ground_y - h),
-			Vector2(px + w, ground_y)]), Color(0.36, 0.25, 0.15, fade))
-	for d in _dirt:
-		var dt: float = d["t"]
-		var pp: Vector2 = d["p"]
-		var vv: Vector2 = d["v"]
-		d["t"] = dt + delta
-		d["p"] = pp + vv * delta
-		d["v"] = vv + Vector2(0.0, 0.9 * delta)
-		if dt < 1.4:
-			draw_circle(pp * size, float(d["s"]), Color(0.45, 0.32, 0.2, 1.0 - dt / 1.4))
-	_piles = _piles.filter(func(p): return p["t"] < 1.6)
-	_dirt = _dirt.filter(func(d): return d["t"] < 1.4)
-	_draw_dog(Vector2(_x * size.x, ground_y), size.y * 0.17, now, _dir)
+	if size != _size:
+		_reset(size)
+	# Fixed 14 fps clock, exactly as the original stepped itself: tick first,
+	# then draw whatever frame the clock landed on.
+	_acc += delta
+	while _acc >= 1.0 / FPS:
+		_acc -= 1.0 / FPS
+		if not _frames.is_empty():
+			_f += 1
+			if _f >= _frames.size():
+				_finish()
+		else:
+			_rest -= 1.0 / FPS
+			if _rest <= 0.0:
+				_next()
+	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK, true)
+	var art := AdArt.for_module(ART)
+	# Everything he has already wrecked stays on screen, oldest trimmed off first.
+	for m in _marks:
+		for s in m:
+			_art_draw(art, s)
+	var hides: bool = bool(_pending.get("hides_basket", false)) and not _frames.is_empty()
+	if _basket != null and not hides:
+		_art_draw(art, _basket_sprite())
+	if _f < _frames.size():
+		for s in _frames[_f]:
+			_art_draw(art, s)
 
-func _draw_dog(feet: Vector2, s: float, now: float, dir: float) -> void:
-	var bob := sin(now * 9.0) * 0.02 * s
-	var body_c := feet + Vector2(0.0, -s * 0.55 + bob)
-	var wag := sin(now * 9.0)
-	var tail_base: Vector2 = body_c + Vector2(-dir * 0.55 * s, -0.12 * s)
-	var tail_tip: Vector2 = tail_base + Vector2(-dir * 0.30 * s, -0.55 * s + wag * 0.18 * s)
-	draw_line(tail_base, tail_tip, Color(0.92, 0.92, 0.94), s * 0.09)
-	for i in 4:
-		var lx: float = float([-0.44, -0.24, 0.24, 0.44][i]) * s
-		var ph: float = 0.0 if i % 2 == 0 else PI
-		var swing: float = sin(now * 9.0 + ph) * 0.13 * s
-		draw_line(body_c + Vector2(lx, 0.10 * s), Vector2(body_c.x + lx + swing, feet.y),
-			Color(0.85, 0.85, 0.89), s * 0.09)
-	draw_colored_polygon(PackedVector2Array([
-		body_c + Vector2(-0.62, -0.30) * s, body_c + Vector2(0.62, -0.30) * s,
-		body_c + Vector2(0.72, -0.10) * s, body_c + Vector2(0.60, 0.28) * s,
-		body_c + Vector2(-0.60, 0.28) * s, body_c + Vector2(-0.72, -0.10) * s]),
-		Color(0.93, 0.93, 0.95))
-	draw_colored_polygon(PackedVector2Array([
-		body_c + Vector2(-0.10, -0.30) * s, body_c + Vector2(0.30, -0.30) * s,
-		body_c + Vector2(0.24, 0.10) * s, body_c + Vector2(-0.16, 0.10) * s]),
-		Color(0.75, 0.74, 0.80))
-	var head_c: Vector2 = body_c + Vector2(dir * 0.78 * s, -0.42 * s)
-	draw_colored_polygon(PackedVector2Array([
-		head_c + Vector2(-0.30, -0.28) * s, head_c + Vector2(0.30, -0.28) * s,
-		head_c + Vector2(0.30, 0.28) * s, head_c + Vector2(-0.30, 0.28) * s]),
-		Color(0.93, 0.93, 0.95))
-	draw_colored_polygon(PackedVector2Array([
-		head_c + Vector2(dir * 0.28, -0.20) * s, head_c + Vector2(dir * 0.62, -0.10) * s,
-		head_c + Vector2(dir * 0.62, 0.12) * s, head_c + Vector2(dir * 0.28, 0.20) * s]),
-		Color(0.88, 0.88, 0.92))
-	draw_circle(head_c + Vector2(dir * 0.60, 0.02) * s, s * 0.06, Color(0.06, 0.06, 0.08))
-	var eye_c: Vector2 = head_c + Vector2(dir * 0.12, -0.08) * s
-	draw_circle(eye_c, s * 0.16, Color(0.06, 0.06, 0.08))
-	draw_circle(eye_c, s * 0.09, Color(1.0, 1.0, 1.0))
-	draw_circle(eye_c + Vector2(dir * 0.03, 0.0) * s, s * 0.045, Color(0.05, 0.05, 0.07))
-	var ear_swing := sin(now * 9.0) * 0.04 * s
-	draw_colored_polygon(PackedVector2Array([
-		head_c + Vector2(-0.24, -0.26) * s,
-		head_c + Vector2(-0.02, -0.30) * s,
-		head_c + Vector2(-0.16 * s + ear_swing, -0.62 * s)]), Color(0.16, 0.15, 0.20))
-	draw_line(body_c + Vector2(dir * 0.50, -0.20) * s, body_c + Vector2(dir * 0.50, 0.06) * s,
-		Color(0.80, 0.10, 0.15), s * 0.06)
+
+func _reset(size: Vector2) -> void:
+	_size = size
+	_marks = []
+	_basket = null
+	_frames = []
+	_pending = {}
+	_f = 0
+	_inside = null
+	_rest = 1.0
+	_read_params()
+
+
+func _basket_sprite() -> Array:
+	return ["6000", 5, float(_basket["x"]), float(_basket["y"]), false]
+
+
+func _art_draw(art: AdArt, s: Array) -> void:
+	art.draw_frame(self, str(s[0]), int(s[1]), Vector2(float(s[2]), float(s[3])), bool(s[4]))
+
+
+## A sprite: [sequence, frame index, x, y, flip].
+func _spr(seq: String, i: int, x: float, y: float, flip: bool) -> Array:
+	return [seq, i, x, y, flip]
+
+
+func _new_out() -> Dictionary:
+	# No "basket" key by default: an act that doesn't touch the waste basket must
+	# leave the existing one alone, so presence of the key is what carries meaning.
+	return {"frames": [], "mark": [], "inside": null, "hides_basket": false}
+
+
+func _push(out: Dictionary, frame: Array) -> void:
+	out["frames"].append(frame)
+
+
+func _rand_f(a: float, b: float) -> float:
+	return _rng.randf_range(a, b)
+
+
+func _rand_i(a: int, b: int) -> int:
+	return a + _rng.randi_range(0, b - a)
+
+
+## Run from x0 to x1 along y; the dog faces the way he runs. One frame per
+## RUN pixels of travel, which is how the original paced him.
+func _run(out: Dictionary, x0: float, x1: float, y: float, extra: Array = []) -> float:
+	var dir := 1.0 if x1 >= x0 else -1.0
+	var n: int = maxi(1, int(round(absf(x1 - x0) / RUN)))
+	for k in n + 1:
+		var x: float = x0 if _freeze else lerpf(x0, x1, float(k) / float(n))
+		var f: Array = [_spr("1001", 14 + (k % 8), x, y, dir < 0.0)]
+		_push(out, extra + f if not extra.is_empty() else f)
+	return dir
+
+
+## Hold a set of frames on screen `times` times, optionally with `under` behind.
+func _hold(
+	out: Dictionary,
+	seq: String,
+	frames: Array,
+	x: float,
+	y: float,
+	flip: bool,
+	times: int,
+	under: Array = []
+) -> void:
+	for t in maxi(1, times):
+		for i in frames:
+			var f: Array = [_spr(seq, int(i), x, y, flip)]
+			_push(out, under + f if not under.is_empty() else f)
+
+
+## Off the nearer side of the screen.
+func _leave(out: Dictionary, x: float, y: float) -> void:
+	var right: bool = x > _size.x / 2.0
+	_run(out, x, _size.x + 60.0 if right else -60.0, y)
+
+
+## Come in from a random side.
+func _enter(out: Dictionary, x: float, y: float) -> float:
+	var from_left: bool = _rand_f(0.0, 1.0) < 0.5
+	return _run(out, -60.0 if from_left else _size.x + 60.0, x, y)
+
+
+## Somewhere on screen for him to stand.
+func _spot() -> Vector2:
+	return Vector2(
+		round(_rand_f(90.0, maxf(91.0, _size.x - 90.0))),
+		round(_rand_f(70.0, maxf(71.0, _size.y - 70.0)))
+	)
+
+
+# ------------------------------------------------------------------ the acts
+
+## Runs on, shakes himself, sniffs about, runs off.
+func _act_shake(out: Dictionary) -> void:
+	var p := _spot()
+	var dir := _enter(out, p.x, p.y)
+	_hold(out, "1002", [5, 5, 6, 6], p.x, p.y, dir < 0.0, _rand_i(6, 12))
+	_leave(out, p.x, p.y)
+
+
+func _act_sniff(out: Dictionary) -> void:
+	var p := _spot()
+	var dir := _enter(out, p.x, p.y)
+	var x := p.x
+	for k in _rand_i(20, 40):
+		_push(out, [_spr("1000", int(k / 2) % 4, x, p.y, dir < 0.0)])
+		if not _freeze:
+			x += dir * 2.5
+	_hold(out, "1000", [21, 21, 22, 22], x, p.y, dir < 0.0, _rand_i(3, 6))
+	_leave(out, x, p.y)
+
+
+func _act_bounce(out: Dictionary) -> void:
+	var p := _spot()
+	_enter(out, p.x, p.y)
+	_hold(out, "1000", [16, 16, 17, 17, 18, 18, 19, 19], p.x, p.y, false, _rand_i(3, 6))
+	_hold(out, "1001", [0, 1, 2, 3, 4, 5, 6, 7], p.x, p.y, false, 2)
+	_leave(out, p.x, p.y)
+
+
+## Digs: the dirt flies out behind him and piles up there.
+func _act_dig(out: Dictionary) -> void:
+	var p := _spot()
+	var dir := _enter(out, p.x, p.y)
+	var behind: float = p.x - dir * 52.0
+	var base: float = p.y + 22.0
+	var pile: Array = []
+	for k in 60:
+		var m := mini(8, 3 + int(k / 10))
+		pile = [_spr("3001", m, behind, base, dir < 0.0)]
+		if k > 20:
+			pile.push_front(_spr("3001", mini(5, 3 + int((k - 20) / 12)), behind - dir * 38.0, base + 2.0, dir < 0.0))
+		var spray: Array = []
+		if k % 6 < 3:
+			spray = [_spr("3001", 9 + (k % 3), behind - dir * 20.0, base - 22.0, dir < 0.0)]
+		_push(out, pile + spray + [_spr("1002", [0, 1, 2, 3, 4][int(k / 2) % 5], p.x, p.y, dir < 0.0)])
+	out["mark"] = pile
+	_hold(out, "1000", [16, 16, 17, 17, 18, 18, 19, 19], p.x, p.y - 8.0, false, _rand_i(2, 4), pile)
+	_leave(out, p.x, p.y)
+
+
+## Stands up, claws a hole in the screen, dives in.
+func _act_claw(out: Dictionary) -> void:
+	var p := _spot()
+	p.y = maxf(p.y, 110.0)
+	var dir := _enter(out, p.x, p.y)
+	var hx: float = p.x + dir * 6.0
+	var hy: float = p.y - 40.0
+	_hold(out, "1002", [7, 7, 8, 8], p.x, p.y - 4.0, dir < 0.0, 2)
+	var hole: Array = []
+	for k in 20:
+		hole = [_spr("3001", 13 + mini(3, int(k / 5)), hx, hy + float(mini(3, int(k / 5)) * 6), false)]
+		_push(out, hole + [_spr("1002", 12, p.x, p.y - 18.0, dir < 0.0)])
+	_hold(out, "1001", [8, 9], p.x, p.y, dir < 0.0, 3, hole)
+	_hold(out, "1002", [13, 13, 14, 14], hx, hy + 30.0, dir < 0.0, 1, hole)
+	out["mark"] = hole
+	out["inside"] = {"x": hx, "y": hy}
+
+
+## Comes up out of his hole: peeks, has a cable in his teeth, goes back.
+func _act_peek(out: Dictionary) -> void:
+	var h: Dictionary = _inside if _inside is Dictionary else {"x": _size.x / 2.0, "y": _size.y / 2.0}
+	var at: Array = []
+	var hx: float = float(h["x"])
+	var hy: float = float(h["y"]) + 30.0
+	_hold(out, "2200", [0, 0, 0, 0, 1, 2, 3, 2, 1, 0, 0, 0], hx, hy - 6.0, false, _rand_i(2, 4), at)
+	_hold(out, "2003", [0, 1, 2, 3, 4], hx, hy, false, 1, at)
+	_hold(out, "2002", [0, 1, 2, 3, 3, 2, 1, 0], hx, hy, false, _rand_i(3, 5), at)
+	_hold(out, "2000", [0, 1, 2, 3, 2, 1], hx, hy, false, 2, at)
+	if _rand_f(0.0, 1.0) < 0.5:
+		_hold(out, "2003", [4, 3, 2, 1, 0], hx, hy, false, 1, at)
+		out["inside"] = h
+	else:
+		_hold(out, "1002", [14, 14, 13, 13], hx, hy, false, 1, at)
+		_leave(out, hx, hy + 20.0)
+
+
+## Noses the waste basket on from the edge of the screen.
+func _act_basket(out: Dictionary) -> void:
+	var y: float = round(_rand_f(_size.y * 0.55, maxf(_size.y * 0.55 + 1.0, _size.y - 50.0)))
+	var stop: float = round(_rand_f(_size.x * 0.55, maxf(_size.x * 0.55 + 1.0, _size.x - 90.0)))
+	var x: float = _size.x + 50.0
+	while x > stop:
+		var k: int = out["frames"].size()
+		_push(out, [_spr("6000", 5, x - 40.0, y + 6.0, false), _spr("1000", int(k / 2) % 4, x + 10.0, y, true)])
+		if not _freeze:
+			x -= 3.0
+	out["basket"] = {"x": x - 40.0, "y": y + 6.0}
+	var b: Array = [_spr("6000", 5, x - 40.0, y + 6.0, false)]
+	_hold(out, "1000", [20, 20, 20, 21, 21, 21], x + 10.0, y, true, _rand_i(3, 5), b)
+	_run(out, x + 10.0, _size.x + 60.0, y - 10.0, b)
+
+
+## Knocks it over: the lid rolls off and the rubbish spills.
+func _act_knock(out: Dictionary) -> void:
+	var b: Dictionary = _basket if _basket is Dictionary else {"x": _size.x * 0.7, "y": _size.y * 0.8}
+	out["hides_basket"] = true
+	var dir := _run(out, -60.0, float(b["x"]) - 50.0, float(b["y"]), [_spr("6000", 5, float(b["x"]), float(b["y"]), false)])
+	var seqs := [[0, 0, 0], [1, 2, 0], [1, 3, 1], [1, 4, 1]]
+	var spill: Array = []
+	for k in 24:
+		var s: Array = seqs[mini(3, int(k / 4))]
+		if k < 4:
+			spill = [_spr("6000", 0, float(b["x"]), float(b["y"]), false)]
+		else:
+			spill = [_spr("6000", 1, float(b["x"]) + 4.0, float(b["y"]) + 8.0, false)]
+			if int(s[1]) != 0:
+				spill.append(_spr("6000", int(s[1]), float(b["x"]) + 20.0 + float(k) * 2.0, float(b["y"]) + 10.0, false))
+		if k >= 8:
+			spill.push_front(_spr("3000", 1 if k >= 14 else 0, float(b["x"]) + 50.0, float(b["y"]) + 14.0, false))
+		var dust: Array = []
+		if k < 10:
+			dust = [_spr("3000", 2 + mini(3, int(k / 3)), float(b["x"]), float(b["y"]) - 6.0, false)]
+		_push(out, spill + dust + [_spr("1002", 10 + (k % 2), float(b["x"]) - 40.0, float(b["y"]), dir < 0.0)])
+	out["mark"] = spill
+	out["basket"] = null
+	_leave(out, float(b["x"]) - 40.0, float(b["y"]))
+
+
+## What he could do now, by category.
+func _choices() -> Array:
+	if _inside != null:
+		return ["peek"]
+	var good := ["shake", "sniff", "bounce"]
+	var bad := ["dig", "claw"]
+	if _basket == null:
+		bad.append("basket")
+	else:
+		bad.append("knock")
+	match _only:
+		"trash":
+			return ["knock"] if _basket != null else ["basket"]
+		"inside":
+			return ["claw"]
+		"dig":
+			return ["dig"]
+		"good":
+			return good
+	return bad if _rand_f(0.0, 1.0) < _mischief else good
+
+
+func _next() -> void:
+	var list := _choices()
+	var name: String
+	if _shuffle or list.size() == 1:
+		name = list[_rand_i(0, list.size() - 1)]
+	else:
+		name = list[_turn % list.size()]
+		_turn += 1
+	var out := _new_out()
+	match name:
+		"shake":
+			_act_shake(out)
+		"sniff":
+			_act_sniff(out)
+		"bounce":
+			_act_bounce(out)
+		"dig":
+			_act_dig(out)
+		"claw":
+			_act_claw(out)
+		"peek":
+			_act_peek(out)
+		"basket":
+			_act_basket(out)
+		"knock":
+			_act_knock(out)
+	_pending = out
+	_frames = out["frames"]
+	_f = 0
+	_inside = null
+
+
+func _finish() -> void:
+	var out := _pending
+	var mark: Array = out.get("mark", [])
+	if not mark.is_empty():
+		_marks.append(mark)
+		while _marks.size() > _mess:
+			_marks.pop_front()
+	if out.has("basket"):
+		_basket = out["basket"]
+	if out.get("inside") != null:
+		_inside = out["inside"]
+	_frames = []
+	_pending = {}
+	_f = 0
+	_rest = _rand_f(0.5, 2.5)

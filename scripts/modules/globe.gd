@@ -1,100 +1,173 @@
 extends "res://scripts/module_base.gd"
-## Globe -- glowing wireframe Earth: lat/long grid rings plus a dot-cloud of
-## pseudo-random continents, spinning on a tilted axis with depth shading.
+## Globe — GLOBE.AD (1993, Starhouse / After Dark 2), ported from the module.
+##
+## Its own description: "GLOBE (tm) takes a bitmap, wraps it around a sphere,
+## and displays the rotating image. The bitmap must be bigger than 60 by 60 and
+## less than 300 vertical by 500 horizontal. Globe art by Igor Gasowski."
+##
+## Ported from after-dark-ref all/modules/globe.js, checked against the real
+## module under Wine (8-bit). It reads its picture from AD_PREFS.INI
+## ([After Dark] GlobeFile=); with none it says "No picture is selected." Given
+## EARTH.BMP (322x156): the globe is the map's height across — 150x154 px — at
+## the same size on any screen, the map stretched round it. The axis is upright
+## and nothing is shaded; the panel's "Rotation" is a spin rate in degrees, not
+## a tilt, so the tilt here is the reference's own option and defaults to none.
+## It travels only on the diagonals, bouncing off the edges; Mirror (None,
+## Horizontal, Vertical, Both) flips the picture.
+##
+## The sphere is projected once per map (every pixel of the disc gets the map
+## pixel it shows); spinning is then just a shift of the longitude, so a frame
+## costs one pass over the disc and one texture upload.
+
+@export var params := {
+	"map": 0,        # 0 earth, 1 "after dark", 2 toaster
+	"speed": 2,      # 0 slowest (1.5 turns/min) ... 4 fastest (24)
+	"tilt": 0,       # 0, 23, 45 or 90 degrees toward the viewer
+	"mirror": 0,     # 0 none, 1 horizontal, 2 vertical, 3 both
+}
+
+const ART := "globe"
+const MAPS := ["earth", "after dark", "toaster"]
+const TURNS := [1.5, 3.0, 6.0, 12.0, 24.0]     # turns a minute
+const TILTS := [0, 23, 45, 90]
+const DRIFT := 60.0                             # px a second along each axis
 
 var _rng := RandomNumberGenerator.new()
-var _rings: Array[PackedVector3Array] = []
-var _land: PackedVector3Array = PackedVector3Array()
-var _stars: PackedVector2Array = PackedVector2Array()
-var _bg: GradientTexture2D = null
+var _size := Vector2.ZERO
+var _turns := 6.0
+var _mirror := 0
+var _map_w := 0
+var _map_h := 0
+var _map_bytes := PackedByteArray()
+var _disc := 0
+var _u := PackedFloat32Array()                 # longitude fraction per disc pixel
+var _v := PackedFloat32Array()                 # latitude fraction per disc pixel
+var _inside := PackedByteArray()
+var _out := PackedByteArray()
+var _tex: ImageTexture
+var _spin := 0.0
+var _pos := Vector2.ZERO
+var _vel := Vector2.ZERO
+
 
 func _ready() -> void:
-	_rng.seed = 0x6B0BE
-	var lats := [-60, -40, -20, 0, 20, 40, 60]
-	for la_d in lats:
-		var la: float = float(la_d) * PI / 180.0
-		var rr: float = cos(la)
-		var yy: float = sin(la)
-		var ring := PackedVector3Array()
-		for j in 37:
-			var th: float = float(j % 36) * TAU / 36.0
-			ring.append(Vector3(rr * cos(th), yy, rr * sin(th)))
-		_rings.append(ring)
-	for k in 11:
-		var lam: float = float(k) * PI / 11.0
-		var ring2 := PackedVector3Array()
-		for j in 37:
-			var a2: float = float(j % 36) * TAU / 36.0
-			ring2.append(Vector3(cos(a2) * cos(lam), sin(a2), cos(a2) * sin(lam)))
-		_rings.append(ring2)
-	var tries := 0
-	while _land.size() < 900 and tries < 4000:
-		tries += 1
-		var z: float = _rng.randf_range(-1.0, 1.0)
-		var th2: float = _rng.randf_range(0.0, TAU)
-		var r2: float = sqrt(maxf(1.0 - z * z, 0.0))
-		var px: float = r2 * cos(th2)
-		var py: float = r2 * sin(th2)
-		var f: float = sin(px * 1.9 + 0.7) * sin(py * 2.3 + 1.1) * sin(z * 1.7 + 2.9) \
-			+ 0.5 * sin(px * 4.1 + 2.2) * sin(z * 3.7 + 0.5)
-		if f > 0.35:
-			_land.append(Vector3(px, py, z))
-	for i in 60:
-		_stars.append(Vector2(_rng.randf(), _rng.randf()))
+	_rng.seed = 0x4EA008
+	_turns = float(TURNS[clampi(int(params.get("speed", 2)), 0, 4)])
+	_mirror = clampi(int(params.get("mirror", 0)), 0, 3)
+	_load_map()
 
-static func _proj(p: Vector3, r: float, c: Vector2, cy: float, sy: float, ct: float, stt: float) -> Vector3:
-	var xr: float = p.x * cy - p.z * sy
-	var zr: float = p.x * sy + p.z * cy
-	var yr: float = p.y * ct - zr * stt
-	var zf: float = p.y * stt + zr * ct
-	return Vector3(c.x + xr * r, c.y - yr * r, zf)
 
-func _frame(now: float, _delta: float, size: Vector2) -> void:
-	var s := Vector2(maxf(size.x, 1.0), maxf(size.y, 1.0))
-	if _bg == null:
-		var g := Gradient.new()
-		g.set_color(0, Color(0.01, 0.02, 0.06))
-		g.set_color(1, Color(0.06, 0.05, 0.12))
-		_bg = GradientTexture2D.new()
-		_bg.gradient = g
-		_bg.fill = 1
-	draw_texture_rect(_bg, Rect2(Vector2.ZERO, s), false)
-	for i in _stars.size():
-		var tw: float = 0.25 + 0.25 * sin(now * 2.0 + float(i))
-		draw_circle(_stars[i] * s, 1.2, Color(1, 1, 1, tw))
-	var r: float = clampf(minf(s.x, s.y) * 0.36, 10.0, 1.0e9)
-	var c: Vector2 = s * 0.5
-	# atmosphere glow
-	draw_circle(c, r * 1.18, Color(0.2, 0.6, 1.0, 0.04))
-	draw_circle(c, r * 1.06, Color(0.25, 0.7, 1.0, 0.07))
-	var yaw: float = now * 0.25
-	var tilt: float = 0.41
-	var cy: float = cos(yaw)
-	var sy: float = sin(yaw)
-	var ct: float = cos(tilt)
-	var stt: float = sin(tilt)
-	# wireframe rings with depth-shaded alpha
-	for ri in _rings.size():
-		var pts: PackedVector3Array = _rings[ri]
-		var base: float = 0.32 if ri == 3 else 0.16
-		var pp := PackedVector2Array()
-		var zz := PackedFloat32Array()
-		pp.resize(pts.size())
-		zz.resize(pts.size())
-		for j in pts.size():
-			var pr: Vector3 = _proj(pts[j], r, c, cy, sy, ct, stt)
-			pp[j] = Vector2(pr.x, pr.y)
-			zz[j] = pr.z
-		for j in pp.size() - 1:
-			var zm: float = (zz[j] + zz[j + 1]) * 0.5
-			var al: float = clampf(base * (0.35 + 0.65 * (zm * 0.5 + 0.5)), 0.03, 1.0)
-			draw_line(pp[j], pp[j + 1], Color(0.3, 0.8, 1.0, al), 1.0)
-	# continent dots, front hemisphere brighter
-	for j in _land.size():
-		var pr2: Vector3 = _proj(_land[j], r, c, cy, sy, ct, stt)
-		if pr2.z > 0.0:
-			draw_circle(Vector2(pr2.x, pr2.y), 2.4, Color(0.35, 0.95, 0.5, 0.85))
-		else:
-			draw_circle(Vector2(pr2.x, pr2.y), 1.1, Color(0.2, 0.5, 0.7, 0.18))
-	# rim highlight
-	draw_circle(c, r, Color(0.5, 0.85, 1.0, 0.10))
+func _load_map() -> void:
+	var tex: Texture2D = AdArt.for_module(ART).bitmap_texture(MAPS[clampi(int(params.get("map", 0)), 0, 2)])
+	if tex == null:
+		return
+	var img: Image = tex.get_image().duplicate()
+	if img == null:
+		return
+	# An opaque PNG is imported as RGB8 (3 bytes a pixel), not RGBA8; the
+	# per-pixel indexing below assumes 4, so normalise it once here.
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	_map_w = img.get_width()
+	_map_h = img.get_height()
+	_map_bytes = img.get_data()
+	_build_sphere(maxi(32, int(round(float(_map_h) / 2.0))),
+		float(TILTS[clampi(int(params.get("tilt", 0)), 0, 3)]))
+
+
+## For every pixel of a disc of radius r, where it lands on the map: u is
+## longitude as a fraction of a turn, v latitude from the north pole down.
+func _build_sphere(r: int, tilt_deg: float) -> void:
+	_disc = r * 2
+	var n := _disc * _disc
+	_u = PackedFloat32Array()
+	_v = PackedFloat32Array()
+	_inside = PackedByteArray()
+	_out = PackedByteArray()
+	_u.resize(n)
+	_v.resize(n)
+	_inside.resize(n)
+	_out.resize(n * 4)
+	var t := tilt_deg * PI / 180.0
+	var ct := cos(t)
+	var st := sin(t)
+	for j in _disc:
+		for i in _disc:
+			var k := j * _disc + i
+			var nx := (float(i) + 0.5 - float(r)) / float(r)
+			var ny := (float(j) + 0.5 - float(r)) / float(r)
+			var d := nx * nx + ny * ny
+			if d > 1.0:
+				_inside[k] = 0
+				continue
+			_inside[k] = 1
+			var nz := sqrt(1.0 - d)
+			# Tip the sphere forward about the screen's x axis.
+			var y := ny * ct - nz * st
+			var z := ny * st + nz * ct
+			_u[k] = atan2(nx, z) / TAU + 0.5
+			_v[k] = acos(clampf(-y, -1.0, 1.0)) / PI
+
+
+func _frame(_now: float, delta: float, size: Vector2) -> void:
+	if size.x <= 0.0 or size.y <= 0.0:
+		return
+	if _map_bytes.is_empty():
+		return
+	if size != _size:
+		_size = size
+		_pos = Vector2(_rng.randf_range(0.0, maxf(0.0, size.x - float(_disc))),
+			_rng.randf_range(0.0, maxf(0.0, size.y - float(_disc))))
+		# It only ever travels on the diagonals, bouncing off the edges.
+		_vel = Vector2(
+			DRIFT if _rng.randf_range(0.0, 1.0) < 0.5 else -DRIFT,
+			DRIFT if _rng.randf_range(0.0, 1.0) < 0.5 else -DRIFT)
+	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK, true)
+	# Drawn at its own pixel size, as the original was on any screen.
+	_spin = fposmod(_spin + _turns / 60.0 * delta, 1.0)
+	_pos.x = clampf(_pos.x + _vel.x * delta, 0.0, maxf(0.0, size.x - float(_disc)))
+	_pos.y = clampf(_pos.y + _vel.y * delta, 0.0, maxf(0.0, size.y - float(_disc)))
+	if _pos.x <= 0.0:
+		_vel.x = absf(_vel.x)
+	if _pos.y <= 0.0:
+		_vel.y = absf(_vel.y)
+	if _pos.x + float(_disc) >= size.x:
+		_vel.x = -absf(_vel.x)
+	if _pos.y + float(_disc) >= size.y:
+		_vel.y = -absf(_vel.y)
+	_paint()
+	if _tex != null:
+		draw_texture_rect(_tex, Rect2(_pos.round(), Vector2(_disc, _disc)), false)
+
+
+## Wrap the map round the projected disc for the current spin.
+func _paint() -> void:
+	var n := _disc * _disc
+	var mw := _map_w
+	var mh := _map_h
+	var src := _map_bytes
+	for k in n:
+		var o := k * 4
+		if _inside[k] == 0:
+			_out[o + 3] = 0
+			continue
+		var mu := _u[k] - _spin
+		mu -= floor(mu)
+		var mx := mini(mw - 1, int(mu * float(mw)))
+		var my := mini(mh - 1, int(_v[k] * float(mh)))
+		if _mirror & 1 != 0:
+			mx = mw - 1 - mx
+		if _mirror & 2 != 0:
+			my = mh - 1 - my
+		var s := (my * mw + mx) * 4
+		_out[o] = src[s]
+		_out[o + 1] = src[s + 1]
+		_out[o + 2] = src[s + 2]
+		_out[o + 3] = 255
+	var img := Image.create_from_data(_disc, _disc, false, Image.FORMAT_RGBA8, _out)
+	if img == null:
+		return
+	if _tex == null:
+		_tex = ImageTexture.create_from_image(img)
+	else:
+		_tex.update(img)

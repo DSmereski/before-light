@@ -1,129 +1,138 @@
 extends "res://scripts/module_base.gd"
-## Nocturne — moody blue night sky: twinkling stars, a slow moon crossing an
-## arc, drifting musical notes and faint clouds.
-## Notes move by mutating state in _frame (allowed here because positions are
-## normalized 0..1 and rescaled by `size` every frame).
+## Nocturnes — NOCTURNE.AD (1992, Berkeley Systems), ported from the module.
+##
+## Its own description is all it needs: "NOCTURNES (tm) Lions and tigers and
+## bears, oh my! To hear the crickets, use the sound control."
+##
+## Ported from after-dark-ref all/modules/nocturne.js. Its one bitmap is a
+## sheet of eyes, 32x16 a pair: five kinds of creature down the side and three
+## stages of a blink across — open, half shut, all but shut. Pairs open
+## somewhere in the dark, look out for a while, blink now and then, and close
+## again. The panel's Density is how many are out there (the default is Lots);
+## Color tints them. The reference notes the module loads in Wine but never
+## makes a single BitBlt there, so this follows the code, not a capture.
+##
+## The original pre-tints the sheet once per kind (source-in with the tint).
+## That is done here the same way — five tinted textures built once from the
+## shipped PNG — because modulating a black eye by yellow gives black, not
+## yellow. With Color off the tint is white, as in the original.
 
-const GLYPHS: Array[String] = ["♪", "♫", "♩", "♬"]
-const NOTE_COUNT := 16
-const MOON_PERIOD := 160.0
+@export var params := {
+	"density": 3,     # 0 sparse (3), 1 a few (6), 2 a bunch (12), 3 lots (22)
+	"color": true,    # tint the eyes; off draws them white
+}
 
-var _font: Font = ThemeDB.fallback_font
-var last_size: Vector2 = Vector2.ZERO
-var star_pos: PackedVector2Array = PackedVector2Array()
-var star_phase: PackedFloat64Array = PackedFloat64Array()
-var star_size: PackedFloat64Array = PackedFloat64Array()
-var note_pos: Array[Vector2] = []
-var note_vel: Array[Vector2] = []
-var note_age: Array[float] = []
-var note_ttl: Array[float] = []
-var note_size: Array[float] = []
-var note_glyph: Array[int] = []
-var note_hue: Array[float] = []
-var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+const ART := "nocturne"
+const PAIRS := [3, 6, 12, 22]
+const CELL_W := 32
+const CELL_H := 16
+const KINDS := 5
+## Cat, tiger, owl, something small, something smaller.
+const TINTS := [
+	Color8(255, 255, 85), Color8(255, 170, 0), Color8(255, 255, 170),
+	Color8(85, 255, 85), Color8(255, 85, 85),
+]
+
+var _rng := RandomNumberGenerator.new()
+var _size := Vector2.ZERO
+var _count := 22
+var _scale := 1
+var _sheets: Array = []
+var _eyes: Array = []
 
 
 func _ready() -> void:
-	rng.seed = 44771203
-	_rebuild(Vector2(1920.0, 1080.0))
-	_resize_notes()
-	for i in NOTE_COUNT:
-		_respawn_note(i, true)
+	_rng.seed = 0x4EA003
+	_count = PAIRS[clampi(int(params.get("density", 3)), 0, 3)]
+	_sheets = _tint_sheets()
 
 
-func _rebuild(size: Vector2) -> void:
-	last_size = size
-	var n: int = clampi(int(size.x * size.y / 14000.0), 40, 260)
-	star_pos.resize(n)
-	star_phase.resize(n)
-	star_size.resize(n)
-	for i in n:
-		star_pos[i] = Vector2(rng.randf(), rng.randf())
-		star_phase[i] = rng.randf_range(0.0, TAU)
-		star_size[i] = rng.randf_range(0.8, 2.4)
+## source-in tinting: every opaque pixel becomes the tint, alpha untouched.
+func _tint_sheets() -> Array:
+	var out: Array = []
+	var base: Texture2D = AdArt.for_module(ART).bitmap_texture("eyes")
+	if base == null:
+		return out
+	var tinted: bool = bool(params.get("color", true))
+	for k in KINDS:
+		var img: Image = base.get_image().duplicate()
+		var tint: Color = TINTS[k] if tinted else Color.WHITE
+		for y in img.get_height():
+			for x in img.get_width():
+				var p := img.get_pixel(x, y)
+				if p.a > 0.0:
+					img.set_pixel(x, y, Color(tint.r, tint.g, tint.b, p.a))
+		var tex := ImageTexture.create_from_image(img)
+		out.append(tex)
+	return out
 
 
-func _resize_notes() -> void:
-	note_pos.resize(NOTE_COUNT)
-	note_vel.resize(NOTE_COUNT)
-	note_age.resize(NOTE_COUNT)
-	note_ttl.resize(NOTE_COUNT)
-	note_size.resize(NOTE_COUNT)
-	note_glyph.resize(NOTE_COUNT)
-	note_hue.resize(NOTE_COUNT)
-
-
-func _respawn_note(i: int, initial: bool) -> void:
-	note_pos[i] = Vector2(rng.randf_range(-0.05, 1.0),
-			rng.randf_range(0.15, 1.05) if initial else rng.randf_range(0.75, 1.05))
-	note_vel[i] = Vector2(rng.randf_range(0.010, 0.045), -rng.randf_range(0.030, 0.085))
-	note_ttl[i] = rng.randf_range(6.0, 14.0)
-	if initial:
-		note_age[i] = rng.randf_range(0.0, note_ttl[i])
-	else:
-		note_age[i] = 0.0
-	note_size[i] = rng.randf_range(24.0, 72.0)
-	note_glyph[i] = rng.randi_range(0, GLYPHS.size() - 1)
-	note_hue[i] = rng.randf_range(0.52, 0.78)
-
-
-func _sky_col(y_norm: float) -> Color:
-	var top: Color = Color(0.03, 0.05, 0.16)
-	var bot: Color = Color(0.16, 0.16, 0.38)
-	return top.lerp(bot, clampf(y_norm, 0.0, 1.0))
-
-
-func _frame(now: float, delta: float, size: Vector2) -> void:
-	if size.x <= 0.0 or size.y <= 0.0:
+func _frame(_now: float, delta: float, size: Vector2) -> void:
+	if size != _size:
+		_reset(size)
+	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK, true)
+	if _sheets.is_empty():
 		return
-	if size != last_size:
-		_rebuild(size)
-	var bands: int = 8
-	var bh: float = size.y / float(bands)
-	for b in bands:
-		draw_rect(Rect2(Vector2(0.0, float(b) * bh), Vector2(size.x, bh + 1.0)),
-				_sky_col(float(b) / float(bands - 1)))
-	# stars
-	for i in star_pos.size():
-		var tw: float = 0.25 + 0.75 * (0.5 + 0.5 * sin(now * 1.3 + star_phase[i]))
-		var sp: Vector2 = Vector2(star_pos[i].x * size.x, star_pos[i].y * size.y)
-		draw_circle(sp, star_size[i], Color(0.85, 0.9, 1.0, tw))
-	# moon on a slow arc
-	var u: float = fmod(now / MOON_PERIOD, 1.0)
-	var moon: Vector2 = Vector2(size.x * lerpf(-0.15, 1.15, u),
-			size.y * (0.42 - 0.30 * sin(u * PI)))
-	var mr: float = maxf(minf(size.x, size.y) * 0.055, 6.0)
-	draw_circle(moon, mr * 1.9, Color(0.90, 0.90, 0.72, 0.06))
-	draw_circle(moon, mr * 1.4, Color(0.90, 0.90, 0.72, 0.12))
-	draw_circle(moon, mr, Color(0.95, 0.94, 0.80, 1.0))
-	draw_circle(moon + Vector2(-mr * 0.30, -mr * 0.15), mr * 0.16, Color(0.80, 0.79, 0.66))
-	draw_circle(moon + Vector2(mr * 0.25, mr * 0.30), mr * 0.11, Color(0.80, 0.79, 0.66))
-	draw_circle(moon + Vector2(mr * 0.10, -mr * 0.42), mr * 0.08, Color(0.82, 0.81, 0.68))
-	# drifting clouds (three soft dark clusters)
-	for c in 3:
-		var cx: float = fmod(now * (0.012 + 0.006 * float(c)) + 0.31 * float(c), 1.4) - 0.2
-		var cy: float = 0.18 + 0.16 * float(c)
-		var cc: Vector2 = Vector2(cx * size.x, cy * size.y)
-		var cr: float = minf(size.x, size.y) * (0.05 + 0.012 * float(c))
-		var cloud_col: Color = Color(0.08, 0.10, 0.24, 0.55)
-		draw_circle(cc, cr, cloud_col)
-		draw_circle(cc + Vector2(cr * 0.9, cr * 0.15), cr * 0.75, cloud_col)
-		draw_circle(cc + Vector2(-cr * 0.85, cr * 0.2), cr * 0.65, cloud_col)
-	# notes
-	if note_pos.size() < NOTE_COUNT:
-		_resize_notes()
-		for i in NOTE_COUNT:
-			_respawn_note(i, true)
-	for i in note_pos.size():
-		note_pos[i] += note_vel[i] * delta
-		note_age[i] += delta
-		if note_age[i] > note_ttl[i] or note_pos[i].y < -0.1 or note_pos[i].x > 1.1 \
-				or note_pos[i].x < -0.1:
-			_respawn_note(i, false)
-		var fade: float = clampf(minf(note_age[i] / 1.2,
-				(note_ttl[i] - note_age[i]) / 1.2), 0.0, 1.0)
-		var wob: float = sin(note_age[i] * 2.2 + float(i)) * 0.008
-		var np: Vector2 = Vector2((note_pos[i].x + wob) * size.x, note_pos[i].y * size.y)
-		var col: Color = Color.from_hsv(note_hue[i], 0.55, 0.95, 0.25 + 0.7 * fade)
-		draw_string(_font, np, GLYPHS[note_glyph[i]], HORIZONTAL_ALIGNMENT_LEFT,
-				-1.0, int(note_size[i]), col)
+	var s := _scale
+	for i in _eyes.size():
+		var e: Dictionary = _eyes[i]
+		if float(e["wait"]) > 0.0:
+			e["wait"] = float(e["wait"]) - delta
+			continue
+		e["age"] = float(e["age"]) + delta
+		e["blink"] = float(e["blink"]) - delta
+		if float(e["blink"]) <= 0.0:
+			e["blinkAt"] = float(e["age"])
+			e["blink"] = _rng.randf_range(1.5, 5.0)
+		if float(e["age"]) >= float(e["life"]):
+			_eyes[i] = _spawn(size, 0.0)
+			continue
+		var st := _stage(e)
+		if st < 0:
+			continue
+		var sheet: Texture2D = _sheets[int(e["kind"])]
+		draw_texture_rect_region(sheet,
+			Rect2(Vector2(round(float(e["x"])), round(float(e["y"]))), Vector2(CELL_W * s, CELL_H * s)),
+			Rect2(float(st * CELL_W), float(int(e["kind"]) * CELL_H), float(CELL_W), float(CELL_H)))
+
+
+func _reset(size: Vector2) -> void:
+	_size = size
+	_scale = maxi(1, int(round(minf(size.x, size.y) / 400.0)))
+	_eyes.clear()
+	for i in _count:
+		_eyes.append(_spawn(size, _rng.randf_range(0.0, 6.0)))
+
+
+func _spawn(size: Vector2, delay: float) -> Dictionary:
+	var s := _scale
+	return {
+		"x": _rng.randf_range(0.0, size.x - CELL_W * s),
+		"y": _rng.randf_range(0.0, size.y - CELL_H * s),
+		"kind": int(_rng.randi_range(0, KINDS - 1)),
+		"life": _rng.randf_range(4.0, 14.0),
+		"wait": delay if delay > 0.0 else _rng.randf_range(0.5, 4.0),
+		"age": 0.0,
+		"blink": _rng.randf_range(1.0, 4.0),
+		"blinkAt": -1.0,
+	}
+
+
+## Which of the three blink stages to show, or -1 for nothing.
+func _stage(e: Dictionary) -> int:
+	if float(e["wait"]) > 0.0:
+		return -1
+	var open := 0.25
+	var age := float(e["age"])
+	var life := float(e["life"])
+	if age < open:
+		return 2 - int(floor(age / open * 3.0))
+	if age > life - open:
+		return mini(2, int(floor((age - (life - open)) / open * 3.0)))
+	# A blink: shut and open again in a fifth of a second.
+	var blink_at := float(e["blinkAt"])
+	if blink_at >= 0.0 and age - blink_at < 0.2:
+		var steps := [1, 2, 2, 1]
+		var i := int(floor((age - blink_at) / 0.05))
+		return steps[i] if i < 4 else 0
+	return 0

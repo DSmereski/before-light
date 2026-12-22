@@ -111,6 +111,32 @@ func draw_bitmap_tinted(
 		cv.draw_texture_rect(tex, Rect2(top_left.round(), dest), false, modulate)
 
 
+## Public accessor for a whole bitmap as a texture - for modules that need the
+## pixels themselves (tinting them, cutting them up) rather than a blit.
+func bitmap_texture(id: String) -> Texture2D:
+	return _bitmap(id)
+
+
+## Draw one picture out of a bitmap that holds several. MEADOW's 196x37 flower
+## strip and NOCTURNE's eye sheet both ship as one PNG holding many cells and
+## the original blitted one cell at a time (StretchBlt when the cell was
+## scaled). AtlasTextures are cached per (bitmap, rect).
+func draw_bitmap_region(cv: CanvasItem, id: String, src: Rect2, dest: Rect2, modulate: Color = Color.WHITE) -> void:
+	var tex: Texture2D = _bitmap(id)
+	if tex == null:
+		return
+	var key := "reg:" + id + ":" + str(src)
+	var at: AtlasTexture
+	if _atlases.has(key):
+		at = _atlases[key]
+	else:
+		at = AtlasTexture.new()
+		at.atlas = tex
+		at.region = src
+		_atlases[key] = at
+	cv.draw_texture_rect(at, dest, false, modulate)
+
+
 func _bitmap(id: String) -> Texture2D:
 	var key := "bmp:" + id
 	if _sheets.has(key):

@@ -1,92 +1,123 @@
 extends "res://scripts/module_base.gd"
-## Photon — glowing photons orbit a pulsing nucleus on three tilted rings.
-## Pure function of time; starfield rebuilt only when the viewport changes.
+## Photon — PHOTON.AD (1993, Starhouse / After Dark 2), ported from the module.
+##
+## Its own description: "Photon keeps things active (radioactive?) with bursts
+## of various sorts - photons, sort of squiggly outward bursts; electrons,
+## spinning around the center; protons, spiralling outwards; and neutrinos,
+## bursting straight out the center. 'Length' sets the length of the trails.
+## 'Burst Delay' sets the amount of time between bursts. 'Always Centered'
+## keeps the bursts always centered on the screen. 'Burst' allows to select the
+## type of bursts."
+##
+## Ported from after-dark-ref all/modules/photon.js, checked against the real
+## module under Wine (8-bit, 1024x768): bursts start at the middle of the
+## screen, trails are 1-pixel lines, each particle has its own colour from the
+## Windows system palette, a burst has 4 to 16 particles (a four-armed cross is
+## common), electrons circle at about a fifth of the screen width, photons
+## zigzag, protons spiral out, neutrinos go straight, bursts overlap. The
+## speeds, counts and zigzag shape are the reference's inference; the delay is.
 
-const SEG := 64
-const BG := Color(0.02, 0.02, 0.06)
-const RX: Array[float] = [0.36, 0.28, 0.31]
-const RY: Array[float] = [0.13, 0.20, 0.09]
-const TILT0: Array[float] = [0.5, 2.1, 4.0]
-const PRECESS: Array[float] = [0.10, -0.07, 0.05]
-const SPEED: Array[float] = [1.4, -0.9, 0.6]
-const HUE: Array[float] = [0.55, 0.09, 0.78]
+@export var params := {
+	"length": 5,           # trail length: 0 "1" ... 5 "16" (the tag default), 7 "32"
+	"burst_delay": 2,      # 0 none, 1 half sec, 2 one sec (the tag default) ... 6 thirty
+	"burst": 0,            # 0 mixed, 1 photon, 2 electron, 3 proton, 4 neutrino
+	"always_centered": true,
+}
 
-var last_size: Vector2 = Vector2.ZERO
-var star_pos: PackedVector2Array = PackedVector2Array()
-var star_tw: PackedFloat64Array = PackedFloat64Array()
-var neb_c: PackedVector2Array = PackedVector2Array()
-var neb_h: PackedFloat64Array = PackedFloat64Array()
-var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+const LENGTHS := [1, 2, 4, 8, 12, 16, 24, 32]
+const WAIT := [0.0, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0]
+## Every particle takes its own colour from the Windows static palette — the
+## ones seen in a true-colour grab of the real module (no white or blue).
+const COLOURS := [
+	Color8(160, 160, 164), Color8(192, 192, 192), Color8(0, 255, 0), Color8(192, 220, 192),
+	Color8(0, 255, 255), Color8(255, 0, 255), Color8(255, 251, 240), Color8(0, 128, 128),
+	Color8(128, 128, 0), Color8(255, 255, 0), Color8(128, 0, 128), Color8(255, 0, 0),
+]
+const COUNTS := [4, 8, 12, 16]
+const MAX_BURSTS := 4
+
+var _rng := RandomNumberGenerator.new()
+var _bursts: Array = []
+var _next := 0.0
+var _s := 1.0
 
 
 func _ready() -> void:
-	rng.seed = 12309977
-	_rebuild(Vector2(1920.0, 1080.0))
+	_rng.seed = 0x4EA005
 
 
-func _rebuild(size: Vector2) -> void:
-	last_size = size
-	var n: int = clampi(int(size.x * size.y / 30000.0), 30, 160)
-	star_pos.resize(n)
-	star_tw.resize(n)
+func _frame(_now: float, delta: float, size: Vector2) -> void:
+	if size.x > 0.0 and _bursts.is_empty() and _s == 1.0 and size.y > 0.0:
+		_s = maxf(1.0, minf(size.x, size.y) / 480.0)
+	_next -= delta
+	var wait: float = float(WAIT[clampi(int(params.get("burst_delay", 2)), 0, 6)])
+	if _next <= 0.0 and _bursts.size() < MAX_BURSTS:
+		_bursts.append(_make_burst(size))
+		_next = maxf(wait, 0.4)
+	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK, true)
+	var trail_len: int = int(LENGTHS[clampi(int(params.get("length", 5)), 0, 7)])
+	for i in range(_bursts.size() - 1, -1, -1):
+		var b: Dictionary = _bursts[i]
+		b["t"] = float(b["t"]) + delta
+		var gone := 0
+		var parts: Array = b["parts"]
+		for k in parts.size():
+			var p: Dictionary = parts[k]
+			var at := _place(b, p, float(b["t"]))
+			var trail: PackedVector2Array = p["trail"]
+			trail.append(at)
+			while trail.size() > trail_len + 1:
+				trail.remove_at(0)
+			p["trail"] = trail
+			if at.x < -50.0 or at.y < -50.0 or at.x > size.x + 50.0 or at.y > size.y + 50.0:
+				gone += 1
+			var col: Color = p["colour"]
+			if trail.size() < 2:
+				draw_rect(Rect2(at, Vector2(1, 1)), col, true)
+			else:
+				draw_polyline(trail, col, 1.0)
+		if gone == parts.size() or float(b["t"]) > float(b["life"]):
+			_bursts.remove_at(i)
+
+
+func _make_burst(size: Vector2) -> Dictionary:
+	var kind_sel: int = clampi(int(params.get("burst", 0)), 0, 4)
+	var kind: int = kind_sel if kind_sel != 0 else 1 + int(_rng.randi_range(0, 3))
+	var centered: bool = bool(params.get("always_centered", true))
+	var cx: float = size.x / 2.0 if centered else _rng.randf_range(size.x * 0.2, size.x * 0.8)
+	var cy: float = size.y / 2.0 if centered else _rng.randf_range(size.y * 0.2, size.y * 0.8)
+	var n: int = COUNTS[int(_rng.randi_range(0, 3))]
+	var parts: Array = []
 	for i in n:
-		star_pos[i] = Vector2(rng.randf(), rng.randf())
-		star_tw[i] = rng.randf_range(0.6, 2.2)
-	neb_c.resize(4)
-	neb_h.resize(4)
-	for i in 4:
-		neb_c[i] = Vector2(rng.randf(), rng.randf())
-		neb_h[i] = rng.randf()
+		parts.append({
+			"a": float(i) / float(n) * TAU + _rng.randf_range(-0.05, 0.05),
+			"v": _rng.randf_range(90.0, 220.0) * _s * (2.2 if kind == 4 else 1.0),
+			"spin": _rng.randf_range(1.5, 3.5) * (1.0 if _rng.randf_range(0.0, 1.0) < 0.5 else -1.0),
+			"orbit": _rng.randf_range(0.18, 0.25) * size.x,
+			"wobble": _rng.randf_range(4.0, 9.0),
+			"trail": PackedVector2Array(),
+			"colour": COLOURS[int(_rng.randi_range(0, COLOURS.size() - 1))],
+		})
+	return {
+		"kind": kind, "x": cx, "y": cy, "t": 0.0, "parts": parts,
+		"life": _rng.randf_range(4.0, 7.0) if kind == 2 else 8.0,
+	}
 
 
-func _orbit_pt(center: Vector2, rx: float, ry: float, tilt: float, ang: float) -> Vector2:
-	var local: Vector2 = Vector2(cos(ang) * rx, sin(ang) * ry)
-	return center + Vector2(local.x * cos(tilt) - local.y * sin(tilt),
-			local.x * sin(tilt) + local.y * cos(tilt))
-
-
-func _frame(now: float, _delta: float, size: Vector2) -> void:
-	if size.x <= 0.0 or size.y <= 0.0:
-		return
-	if size != last_size:
-		_rebuild(size)
-	draw_rect(Rect2(Vector2.ZERO, size), BG)
-	for i in star_pos.size():
-		var sp: Vector2 = Vector2(star_pos[i].x * size.x, star_pos[i].y * size.y)
-		var a: float = 0.2 + 0.6 * (0.5 + 0.5 * sin(now * star_tw[i] + float(i)))
-		draw_circle(sp, 1.2, Color(0.8, 0.85, 1.0, a))
-	var unit: float = minf(size.x, size.y)
-	for i in 4:
-		var nc: Vector2 = Vector2(neb_c[i].x * size.x, neb_c[i].y * size.y)
-		draw_circle(nc, unit * 0.18, Color.from_hsv(neb_h[i], 0.6, 0.4, 0.05))
-	var center: Vector2 = size * 0.5
-	# --- orbits ---------------------------------------------------------------
-	for j in RX.size():
-		var rx: float = RX[j] * unit
-		var ry: float = RY[j] * unit
-		var tilt: float = TILT0[j] + now * PRECESS[j]
-		var pts: PackedVector2Array = PackedVector2Array()
-		for k in SEG:
-			pts.append(_orbit_pt(center, rx, ry, tilt, TAU * float(k) / float(SEG)))
-		pts.append(pts[0])
-		draw_polyline(pts, Color.from_hsv(HUE[j], 0.7, 0.8, 0.35), 1.5)
-	# --- nucleus --------------------------------------------------------------
-	var pulse: float = 1.0 + 0.18 * sin(now * 2.6)
-	var nr: float = maxf(unit * 0.05 * pulse, 2.0)
-	for g in 4:
-		draw_circle(center, nr * (1.0 + 0.35 * float(g)),
-				Color(0.6, 0.8, 1.0, 0.16 / float(g + 1)))
-	draw_circle(center, nr, Color(0.92, 0.97, 1.0, 0.95))
-	# --- photons with trails ----------------------------------------------------
-	for j in SPEED.size():
-		var rx2: float = RX[j] * unit
-		var ry2: float = RY[j] * unit
-		var tilt2: float = TILT0[j] + now * PRECESS[j]
-		var base_ang: float = now * SPEED[j] + float(j) * 2.1
-		for t_i in 7:
-			var ang: float = base_ang - float(t_i) * 0.14 * signf(SPEED[j])
-			var p: Vector2 = _orbit_pt(center, rx2, ry2, tilt2, ang)
-			var fa: float = 1.0 - float(t_i) / 7.0
-			var fr: float = maxf(unit * 0.012 * fa, 0.5)
-			draw_circle(p, fr * 2.2, Color.from_hsv(HUE[j], 0.6, 1.0, 0.25 * fa))
-			draw_circle(p, fr, Color.from_hsv(HUE[j], 0.25, 1.0, 0.9 * fa))
+## Where a particle is at time t into its burst, by the burst's kind.
+func _place(b: Dictionary, p: Dictionary, t: float) -> Vector2:
+	var a := float(p["a"])
+	var r := 0.0
+	match int(b["kind"]):
+		1:  # Photon: out, weaving side to side.
+			r = float(p["v"]) * t
+			a += sin(t * float(p["wobble"])) * 0.25
+		2:  # Electron: swings out to its orbit and goes round.
+			r = float(p["orbit"]) * minf(1.0, t * 1.2)
+			a += float(p["spin"]) * t
+		3:  # Proton: spirals out.
+			r = float(p["v"]) * t * 0.8
+			a += float(p["spin"]) * t * 0.6
+		_:  # Neutrino: straight out.
+			r = float(p["v"]) * t
+	return Vector2(float(b["x"]) + cos(a) * r, float(b["y"]) + sin(a) * r)

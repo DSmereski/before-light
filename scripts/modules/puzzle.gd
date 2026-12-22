@@ -1,146 +1,165 @@
 extends "res://scripts/module_base.gd"
-## Puzzle — an auto-playing sliding-tile puzzle: it scrambles itself with
-## random legal moves, then replays the recorded moves in reverse to solve
-## itself (a scramble replay is always solvable), holds, and starts over.
-## Tiles slide smoothly between grid cells.
+## Puzzle — PUZZLE.AD (1993, Starhouse / After Dark 2), ported from the module.
+##
+## Its own description is mostly a postal address — "If you like Puzzle, please
+## send John a picture postcard of your home town" — but its controls say what
+## it does: Size (Small, Medium, Large), Speed (Slow, Medium, Fast, Very
+## Fast!), Sound and Invert Screen. The screen is cut into tiles, one goes
+## missing, and the rest slide into the gap one after another, never solving
+## anything.
+##
+## Ported from after-dark-ref all/modules/puzzle.js. The original cut up a
+## screenshot of the Windows desktop; under Wine that screenshot is black
+## whatever is on screen, so the reference paints a Windows 95 desktop instead
+## and cuts that. Same here: the desktop comes from Desktop95 through
+## DesktopSource, cut into tiles of 48/80/128 px scaled by the window, each
+## with the bevel the reference added because on black it could not be seen.
+## A slide takes 0.6/0.3/0.15/0.06 s, and the tile that moves is never the one
+## that just moved back. Invert Screen is the reference's difference-with-white
+## pass over the desktop before it is cut.
 
-const N := 4
-const SLIDE := 0.14
-const SCRAMBLE_INTERVAL := 0.16
-const SOLVE_INTERVAL := 0.10
-const HOLD_SECONDS := 2.5
-const PHASE_SCRAMBLE := 0
-const PHASE_REPLAY := 1
-const PHASE_HOLD := 2
+@export var params := {
+	"size": 0,          # 0 small (48 px), 1 medium (80), 2 large (128)
+	"speed": 0,         # 0 slow (0.6 s a slide) ... 3 very fast (0.06 s)
+	"invert": false,
+}
 
-var _font: Font = ThemeDB.fallback_font
-var tiles: Array[int] = []
-var blank_cell: int = N * N - 1
-var rec_blank: Array[int] = []
-var move_target: int = 14
-var replay_idx: int = 0
-var phase: int = PHASE_SCRAMBLE
-var timer: float = 0.0
-var hold_timer: float = 0.0
-var anim: float = 1.0
-var cur_cell: Array[Vector2] = []
-var prev_cell: Array[Vector2] = []
-var seq: int = 0
-var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-var seeded: bool = false
+const SIDE := [48, 80, 128]
+const SLIDE := [0.6, 0.3, 0.15, 0.06]
+const BEVEL_LIGHT := Color(1, 1, 1, 0.35)
+const BEVEL_DARK := Color(0, 0, 0, 0.45)
 
-
-func _new_cycle() -> void:
-	seq += 1
-	rng.seed = 20261220 + seq * 7919
-	if tiles.size() != N * N:
-		tiles.resize(N * N)
-		cur_cell.resize(N * N)
-		prev_cell.resize(N * N)
-	for i in N * N:
-		tiles[i] = i
-		var c: Vector2 = Vector2(float(i % N), float(i / N))
-		prev_cell[i] = c
-		cur_cell[i] = c
-	blank_cell = N * N - 1
-	rec_blank.clear()
-	move_target = 14 + int(rng.randf() * 10.0)
-	replay_idx = move_target - 1
-	phase = PHASE_SCRAMBLE
-	timer = 0.0
-	hold_timer = 0.0
-	anim = 1.0
-	seeded = true
+var _rng := RandomNumberGenerator.new()
+var _size := Vector2.ZERO
+var _cols := 0
+var _rows := 0
+var _tw := 0.0
+var _th := 0.0
+var _grid: Array = []
+var _hole := Vector2i.ZERO
+var _last := Vector2i(-1, -1)
+var _moving: Dictionary = {}
+var _pause := 0.8
+var _src: DesktopSource
+var _desk_tex: ImageTexture
+var _desk_image: Image
+var _atlases: Dictionary = {}
 
 
-func _neighbors(cell: int) -> Array[int]:
-	var out: Array[int] = []
-	var r: int = cell / N
-	var c: int = cell % N
-	if r > 0:
-		out.append(cell - N)
-	if r < N - 1:
-		out.append(cell + N)
-	if c > 0:
-		out.append(cell - 1)
-	if c < N - 1:
-		out.append(cell + 1)
-	return out
+func _ready() -> void:
+	_rng.seed = 0x4EA001
+	_src = DesktopSource.new()
+	add_child(_src)
 
 
-func _swap_with_blank(cell: int) -> void:
-	var v: int = tiles[cell]
-	tiles[blank_cell] = v
-	tiles[cell] = 0
-	prev_cell[v] = cur_cell[v]
-	cur_cell[v] = Vector2(float(cell % N), float(cell / N))
-	blank_cell = cell
-	anim = 0.0
-
-
-func _do_move() -> void:
-	if phase == PHASE_SCRAMBLE:
-		var opts: Array[int] = _neighbors(blank_cell)
-		var pick: int = opts[int(rng.randf() * float(opts.size())) % maxi(opts.size(), 1)]
-		rec_blank.append(blank_cell)
-		_swap_with_blank(pick)
-		if rec_blank.size() >= move_target:
-			phase = PHASE_REPLAY
-			replay_idx = rec_blank.size() - 1
-	elif phase == PHASE_REPLAY:
-		if replay_idx >= 0:
-			# undo move k: the blank now sits where the tile went; swap it
-			# back with the cell the blank occupied before that move.
-			_swap_with_blank(rec_blank[replay_idx])
-			replay_idx -= 1
-		else:
-			phase = PHASE_HOLD
-			hold_timer = HOLD_SECONDS
-
-
-func _frame(now: float, delta: float, size: Vector2) -> void:
+func _frame(_now: float, delta: float, size: Vector2) -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
-	if not seeded:
-		_new_cycle()
-	if anim < 1.0:
-		anim = minf(anim + delta / SLIDE, 1.0)
-	if phase != PHASE_HOLD:
-		timer -= delta
-		if timer <= 0.0:
-			_do_move()
-			timer = SCRAMBLE_INTERVAL if phase == PHASE_SCRAMBLE else SOLVE_INTERVAL
+	_src.request(size)
+	if _src.image == _desk_image or _src.image == null:
+		if _desk_tex == null:
+			return
 	else:
-		hold_timer -= delta
-		if hold_timer <= 0.0:
-			_new_cycle()
-	var side: float = minf(size.x, size.y) * 0.62
-	var origin: Vector2 = (size - Vector2(side, side)) * 0.5
-	var cell: float = side / float(N)
-	# board plate
-	draw_rect(Rect2(origin - Vector2(cell * 0.12, cell * 0.12),
-			Vector2(side + cell * 0.24, side + cell * 0.24)),
-			Color(0.05, 0.06, 0.10, 0.85))
-	var ease_t: float = 1.0 - pow(1.0 - clampf(anim, 0.0, 1.0), 2.0)
-	for v in range(1, N * N):
-		var gp: Vector2 = prev_cell[v].lerp(cur_cell[v], ease_t)
-		var rect: Rect2 = Rect2(origin + gp * cell + Vector2(cell * 0.05, cell * 0.05),
-				Vector2(cell * 0.9, cell * 0.9))
-		var col: Color = Color.from_hsv(float(v) / float(N * N), 0.55, 0.85)
-		draw_rect(rect, col)
-		draw_rect(rect, Color(0.0, 0.0, 0.0, 0.35), false, 1.0)
-		var fs: int = int(cell * 0.42)
-		var txt: String = str(v)
-		var ts: Vector2 = _font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-		draw_string(_font, rect.position + Vector2((cell * 0.9 - ts.x) * 0.5,
-				cell * 0.45), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
-				Color(0.08, 0.08, 0.12))
-	# status caption
-	var label: String = "SCRAMBLING" if phase == PHASE_SCRAMBLE else ("SOLVING" \
-			if phase == PHASE_REPLAY else "SOLVED!")
-	var lfs: int = int(maxf(minf(size.x, size.y) * 0.02, 12.0))
-	var lts: Vector2 = _font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, lfs)
-	draw_string(_font, Vector2(size.x * 0.5 - lts.x * 0.5, origin.y - lfs * 1.2),
-			label, HORIZONTAL_ALIGNMENT_CENTER, -1, lfs, Color(0.7, 0.8, 1.0, 0.8))
-	if now < 0.0:
-		draw_circle(Vector2.ZERO, 1.0, Color.WHITE)
+		_desk_image = _src.image
+		var img := _desk_image.duplicate()
+		if bool(params.get("invert", false)):
+			img.invert_colors()
+		_desk_tex = ImageTexture.create_from_image(img)
+		_atlases.clear()
+	if size != _size:
+		_size = size
+		_rebuild()
+	_step(delta)
+	_draw()
+
+
+func _rebuild() -> void:
+	var scale := maxf(1.0, minf(_size.x, _size.y) / 480.0)
+	var side := float(SIDE[clampi(int(params.get("size", 0)), 0, 2)]) * scale
+	_cols = maxi(2, int(round(_size.x / side)))
+	_rows = maxi(2, int(round(_size.y / side)))
+	_tw = _size.x / float(_cols)
+	_th = _size.y / float(_rows)
+	_grid = []
+	for r in _rows:
+		var row := PackedInt32Array()
+		for c in _cols:
+			row.append(r * _cols + c)
+		_grid.append(row)
+	_hole = Vector2i(int(_rng.randi_range(0, _cols - 1)), int(_rng.randi_range(0, _rows - 1)))
+	_grid[_hole.y][_hole.x] = -1
+	_moving = {}
+	_last = Vector2i(-1, -1)
+	_pause = 0.8
+	_atlases.clear()
+
+
+## A neighbour of the hole to slide in, never straight back where it came from.
+func _choose() -> Vector2i:
+	var opts: Array = []
+	for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+		var o: Vector2i = _hole + d
+		if o.x < 0 or o.y < 0 or o.x >= _cols or o.y >= _rows:
+			continue
+		if _last.x >= 0 and o.x == _last.x and o.y == _last.y:
+			continue
+		opts.append(o)
+	if opts.is_empty():
+		return Vector2i(-1, -1)
+	return opts[int(_rng.randi_range(0, opts.size() - 1))]
+
+
+func _step(delta: float) -> void:
+	var slide: float = float(SLIDE[clampi(int(params.get("speed", 0)), 0, 3)])
+	if _pause > 0.0:
+		_pause -= delta
+	elif _moving.is_empty():
+		var from := _choose()
+		if from.x < 0:
+			return
+		_moving = {"from": from, "to": _hole, "index": _grid[from.y][from.x], "t": 0.0}
+		_grid[from.y][from.x] = -1
+	else:
+		_moving["t"] = float(_moving["t"]) + delta / slide
+		if float(_moving["t"]) >= 1.0:
+			var to: Vector2i = _moving["to"]
+			_grid[to.y][to.x] = int(_moving["index"])
+			_last = to
+			_hole = _moving["from"]
+			_moving = {}
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, _size), Color.BLACK, true)
+	for r in _rows:
+		for c in _cols:
+			var idx := int(_grid[r][c])
+			if idx >= 0:
+				_tile(idx, Vector2(float(c) * _tw, float(r) * _th))
+	if not _moving.is_empty():
+		var m := _moving
+		var k := minf(1.0, float(m["t"]))
+		var f: Vector2i = m["from"]
+		var t: Vector2i = m["to"]
+		var pos := Vector2((float(f.x) + float(t.x - f.x) * k) * _tw,
+			(float(f.y) + float(t.y - f.y) * k) * _th)
+		_tile(int(m["index"]), pos)
+
+
+## One tile: its slice of the desktop plus the two-tone bevel.
+func _tile(index: int, pos: Vector2) -> void:
+	var key := str(index)
+	var at: AtlasTexture
+	if _atlases.has(key):
+		at = _atlases[key]
+	else:
+		at = AtlasTexture.new()
+		at.atlas = _desk_tex
+		at.region = Rect2(float(index % _cols) * _tw, float(int(index / _cols)) * _th, _tw, _th)
+		_atlases[key] = at
+	var dest := Rect2(pos, Vector2(_tw, _th))
+	draw_texture_rect(at, dest, false)
+	draw_rect(Rect2(pos.x, pos.y, _tw, 1), BEVEL_LIGHT, true)
+	draw_rect(Rect2(pos.x, pos.y, 1, _th), BEVEL_LIGHT, true)
+	draw_rect(Rect2(pos.x, pos.y + _th - 1.0, _tw, 1), BEVEL_DARK, true)
+	draw_rect(Rect2(pos.x + _tw - 1.0, pos.y, 1, _th), BEVEL_DARK, true)

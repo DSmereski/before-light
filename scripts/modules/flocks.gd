@@ -1,103 +1,180 @@
 extends "res://scripts/module_base.gd"
-## Flocks — generic murmuration: sixty triangle birds wheeling around a
-## slowly wandering attractor with separation, alignment and a swirl bias.
+## Port of After Dark's Flocks (FLOCKS.AD), from the reference JS
+## (after-dark-ref all/modules/flocks.js, checked against the module under Wine).
+##
+## It simulates the flocking of birds, or the schooling of fish - Craig
+## Reynolds' three rules (separation, alignment, cohesion) implemented, not
+## approximated. The seven FLK records lay the DIBs out as base + 400 + n in
+## heading blocks of frames apiece; the capture settles that each strip is one
+## long loop of a bird wheeling and flapping, played whichever way it flies -
+## every kind is drawn that way here.
+##
+## Checked at defaults (Birds, Spring): 30 birds spread loosely over the whole
+## screen, all flying much the same way at ~315 px/s, wrapping round the edges
+## - alignment dominates, cohesion is weak and nothing herds them back to the
+## middle. Sprites are drawn centred on their position.
 
-@export var bird_count := 60
-var _birds: Array[Dictionary] = []
-var _stars: Array[Vector2] = []
+## name, base id, headings, frames per heading - straight off the FLK records.
+const KINDS: Array = [
+	{"name": "birds", "base": 5000, "headings": 6, "frames": 8},
+	{"name": "polliwogs", "base": 1000, "headings": 4, "frames": 8},
+	{"name": "gnats", "base": 9000, "headings": 2, "frames": 1},
+	{"name": "paparazzi", "base": 13000, "headings": 1, "frames": 8},
+	{"name": "atoms", "base": 17000, "headings": 8, "frames": 1},
+	{"name": "copters", "base": 21000, "headings": 3, "frames": 4},
+	{"name": "dots", "base": 25000, "headings": 1, "frames": 1},
+]
+## The original's Flock Size is a slider; its default put 30 birds up.
+const SIZES: Dictionary = {"small": 15, "medium": 30, "large": 60}
+## Sprites run from a 4px dot to a 32px gull, so the distances a member cares
+## about are set from its own size rather than fixed.
+const NEIGHBOUR: float = 6.0
+const CROWDING: float = 4.0
+## Pixels per second - everyone flies at the same rate.
+const SPEED: float = 315.0
+## Radians per second it can swing its heading.
+const TURN: float = 2.6
+## Frames per second, through the whole strip.
+const FLAP: float = 15.0
+const W_SEPARATE: float = 1.2
+const W_ALIGN: float = 1.0
+const W_COHERE: float = 0.05
+
+@export var params: Dictionary = {"kind": "birds", "size": "medium"}
+
+var _art: AdArt
 var _rng := RandomNumberGenerator.new()
+## Available kinds: name -> {"cells": PackedStringArray, "near": float, "crowd": float}.
+var _kinds: Dictionary = {}
+var _kind_name: String = "birds"
+var _size_count: int = 30
+## Each bird: {"x", "y", "angle", "frame"}.
+var _flock: Array = []
+var _last_size: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
-	_rng.seed = 0xFC1C
-	for i in bird_count:
-		var sp0: float = _rng.randf_range(0.10, 0.16)
-		var a0: float = _rng.randf_range(0.0, TAU)
-		_birds.append({
-			"x": _rng.randf_range(0.2, 0.8),
-			"y": _rng.randf_range(0.2, 0.8),
-			"vx": cos(a0) * sp0,
-			"vy": sin(a0) * sp0,
-			"spd": sp0,
-			"ph": _rng.randf_range(0.0, TAU),
-			"sz": _rng.randf_range(0.7, 1.3),
-		})
-	for i in 40:
-		_stars.append(Vector2(_rng.randf(), _rng.randf()))
+	_rng.seed = 0xF10C45
+	_art = AdArt.for_module("flocks")
+	for k in KINDS:
+		var spec: Dictionary = k
+		var n: int = int(spec["headings"]) * int(spec["frames"])
+		var cells := PackedStringArray()
+		var w := 0.0
+		var ok := true
+		for i in range(n):
+			var id := str(int(spec["base"]) + 400 + i)
+			var tex := _art.bitmap_texture(id)
+			if tex == null:
+				ok = false
+				break
+			cells.append(id)
+			if i == 0:
+				w = float(tex.get_width())
+		if ok and not cells.is_empty():
+			_kinds[str(spec["name"])] = {"cells": cells, "near": w * NEIGHBOUR, "crowd": w * CROWDING}
+	var want_kind := str(params.get("kind", "birds")).to_lower()
+	if _kinds.has(want_kind):
+		_kind_name = want_kind
+	elif _kinds.has("birds"):
+		_kind_name = "birds"
+	else:
+		for k in _kinds:
+			_kind_name = str(k)
+			break
+	var sz := str(params.get("size", "medium")).to_lower()
+	if SIZES.has(sz):
+		_size_count = int(SIZES[sz])
+	elif sz.is_valid_int():
+		_size_count = maxi(1, int(sz))
 
 func _frame(now: float, delta: float, size: Vector2) -> void:
-	var bg := Gradient.new()
-	bg.set_color(0, Color(0.03, 0.05, 0.12))
-	bg.set_color(1, Color(0.18, 0.10, 0.16))
-	var gt := GradientTexture2D.new(); gt.gradient = bg; gt.fill = 1
-	draw_texture_rect(gt, Rect2(Vector2.ZERO, size), false)
-	for st in _stars:
-		var sv: Vector2 = st
-		draw_circle(sv * size, 1.2, Color(1, 1, 1, 0.4))
-	# wandering attractor — the whole cloud wheels around it
-	var C := Vector2(0.5 + 0.30 * sin(now * 0.11) + 0.07 * sin(now * 0.37),
-		0.5 + 0.24 * sin(now * 0.13 + 1.7) + 0.06 * sin(now * 0.29))
-	var n := _birds.size()
-	for i in n:
-		var f: Dictionary = _birds[i]
-		var x: float = f["x"]
-		var y: float = f["y"]
-		var vx: float = f["vx"]
-		var vy: float = f["vy"]
-		var ts: float = f["spd"]
-		var ph: float = f["ph"]
-		var sz: float = f["sz"]
-		var sx := 0.0
+	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
+	if _art == null or _kinds.is_empty():
+		return
+	if size != _last_size or _flock.is_empty():
+		_last_size = size
+		_reset(size)
+	if _flock.is_empty():
+		return
+	_step_flock(delta, size)
+	_draw_flock()
+
+func _reset(size: Vector2) -> void:
+	_flock = []
+	var cells: PackedStringArray = _kinds[_kind_name]["cells"]
+	for i in range(_size_count):
+		_flock.append({
+			"x": _rng.randf_range(0.0, size.x),
+			"y": _rng.randf_range(0.0, size.y),
+			"angle": _rng.randf() * TAU,
+			"frame": _rng.randf() * float(cells.size()),
+		})
+
+func _step_flock(delta: float, size: Vector2) -> void:
+	var kd: Dictionary = _kinds[_kind_name]
+	var near: float = float(kd["near"])
+	var crowd: float = float(kd["crowd"])
+	for i in range(_flock.size()):
+		var b: Dictionary = _flock[i]
+		var sx := 0.0  # separation
 		var sy := 0.0
-		var ax := 0.0
+		var ax := 0.0  # alignment
 		var ay := 0.0
-		var cnt := 0
-		for j in n:
-			if i == j:
+		var cx := 0.0  # cohesion
+		var cy := 0.0
+		var seen := 0
+		for j in range(_flock.size()):
+			if j == i:
 				continue
-			var o: Dictionary = _birds[j]
-			var dx: float = float(o["x"]) - x
-			var dy: float = float(o["y"]) - y
-			var d2: float = dx * dx + dy * dy
-			if d2 < 0.0009 and d2 > 1e-9:
-				sx -= dx / d2
-				sy -= dy / d2
-			if d2 < 0.01:
-				ax += float(o["vx"])
-				ay += float(o["vy"])
-				cnt += 1
-		var off: Vector2 = C - Vector2(x, y)
-		var des := Vector2(0.0, 0.0)
-		if off.length() > 1e-6:
-			des += off.normalized()
-			des += Vector2(-off.y, off.x).normalized() * 0.35
-		var sep := Vector2(sx, sy)
-		if sep.length_squared() > 1e-12:
-			des += sep.normalized() * 0.8
-		if cnt > 0:
-			var av := Vector2(ax / float(cnt), ay / float(cnt))
-			if av.length_squared() > 1e-12:
-				des += av.normalized() * 0.5
-		if des.length() > 1e-6:
-			var blend: float = clampf(delta * 2.5, 0.0, 1.0)
-			var nv: Vector2 = Vector2(vx, vy).lerp(des.normalized(), blend)
-			if nv.length() > 1e-6:
-				vx = nv.x / nv.length() * ts
-				vy = nv.y / nv.length() * ts
-		x += vx * delta
-		y += vy * delta
-		f["x"] = x
-		f["y"] = y
-		f["vx"] = vx
-		f["vy"] = vy
-		# draw flapping triangle
-		var p := Vector2(x, y) * size
-		var vpx := Vector2(vx * size.x, vy * size.y)
-		var d: Vector2 = vpx.normalized() if vpx.length_squared() > 1e-9 else Vector2(1.0, 0.0)
-		var nrm := Vector2(-d.y, d.x)
-		var wf: float = 0.3 + 0.7 * absf(sin(now * 9.0 + ph))
-		var l: float = size.y * 0.011 * sz
-		draw_colored_polygon(PackedVector2Array([
-			p + d * l,
-			p - d * l * 0.7 + nrm * l * (0.3 + 0.9 * wf),
-			p - d * l * 0.7 - nrm * l * (0.3 + 0.9 * wf)]),
-			Color(0.10, 0.11, 0.16, 0.95))
+			var o: Dictionary = _flock[j]
+			var dx: float = float(o["x"]) - float(b["x"])
+			var dy: float = float(o["y"]) - float(b["y"])
+			var d: float = sqrt(dx * dx + dy * dy)
+			if d > near or d == 0.0:
+				continue
+			seen += 1
+			cx += float(o["x"])
+			cy += float(o["y"])
+			ax += cos(float(o["angle"]))
+			ay += sin(float(o["angle"]))
+			if d < crowd:
+				sx -= dx / d * (crowd - d) / crowd
+				sy -= dy / d * (crowd - d) / crowd
+		var wx: float = cos(float(b["angle"]))
+		var wy: float = sin(float(b["angle"]))
+		if seen > 0:
+			wx += sx * W_SEPARATE + (ax / float(seen)) * W_ALIGN
+			wy += sy * W_SEPARATE + (ay / float(seen)) * W_ALIGN
+			var hx: float = cx / float(seen) - float(b["x"])
+			var hy: float = cy / float(seen) - float(b["y"])
+			var hd: float = sqrt(hx * hx + hy * hy)
+			if hd == 0.0:
+				hd = 1.0
+			wx += hx / hd * W_COHERE
+			wy += hy / hd * W_COHERE
+		# Nothing bounces off the edges: what flies off one side comes back on
+		# the other, as in the original. Turn towards the wanted heading rather
+		# than snapping to it.
+		var want: float = atan2(wy, wx)
+		var diff: float = fposmod(want - float(b["angle"]) + PI * 3.0, TAU) - PI
+		b["angle"] = float(b["angle"]) + clampf(diff, -TURN * delta, TURN * delta)
+		b["x"] = float(b["x"]) + cos(float(b["angle"])) * SPEED * delta
+		b["y"] = float(b["y"]) + sin(float(b["angle"])) * SPEED * delta
+		b["frame"] = float(b["frame"]) + FLAP * delta
+		var pad := 30.0
+		if float(b["x"]) < -pad:
+			b["x"] = size.x + pad
+		elif float(b["x"]) > size.x + pad:
+			b["x"] = -pad
+		if float(b["y"]) < -pad:
+			b["y"] = size.y + pad
+		elif float(b["y"]) > size.y + pad:
+			b["y"] = -pad
+
+func _draw_flock() -> void:
+	var cells: PackedStringArray = _kinds[_kind_name]["cells"]
+	for b in _flock:
+		var ci: int = floori(float(b["frame"])) % cells.size()
+		if ci < 0:
+			ci += cells.size()
+		_art.draw_bitmap(self, cells[ci], Vector2(float(b["x"]), float(b["y"])), false, 1.0, true)

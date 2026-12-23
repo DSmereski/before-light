@@ -257,3 +257,34 @@ func draw_frame_stretched(
 		cv.draw_set_transform_matrix(Transform2D())
 	else:
 		cv.draw_texture_rect(at, dest, false, modulate)
+
+
+## Draw frame `idx` of `seq` centred on the local origin under an arbitrary
+## transform matrix - for the originals that turn a sprite on the canvas (Bugs'
+## single-heading species) or mirror it in both axes (its pre-rendered heading
+## quadrants). Same AtlasTexture cache as draw_frame; native pixel size.
+func draw_frame_xformed(cv: CanvasItem, seq: String, idx: int, xform: Transform2D) -> void:
+	if not _meta.has(seq):
+		return
+	var frames: Array = _meta[seq]["frames"]
+	if frames.is_empty():
+		return
+	var i: int = ((idx % frames.size()) + frames.size()) % frames.size()
+	var f: Dictionary = frames[i]
+	var tex: Texture2D = _sheet(seq)
+	if tex == null:
+		return
+	var src := Rect2(float(f["x"]), float(f["y"]), float(f["w"]), float(f["h"]))
+	var key := seq + ":" + str(i)
+	var at: AtlasTexture
+	if _atlases.has(key):
+		at = _atlases[key]
+	else:
+		at = AtlasTexture.new()
+		at.atlas = tex
+		at.region = src
+		_atlases[key] = at
+	cv.draw_set_transform_matrix(xform)
+	var size := Vector2(float(f["w"]), float(f["h"]))
+	cv.draw_texture_rect(at, Rect2(-size * 0.5, size), false)
+	cv.draw_set_transform_matrix(Transform2D())

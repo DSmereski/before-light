@@ -1,145 +1,199 @@
 extends "res://scripts/module_base.gd"
-## Swans — After Dark 3.2. Gliders along smooth closed Catmull-Rom loops above a
-## waterline, each leaving a fading trail and a mirrored reflection below.
+## Port of After Dark's Swan Lake (SWANS.AD), from the reference JS
+## (after-dark-ref all/modules/swans.js, checked against a capture of the real
+## module under Wine).
+##
+## Swans and their cygnets swim gracefully across your screen. The art is 40
+## DIBs, every swan facing left: 100 a whole swan side on; 300-305 her neck and
+## head six ways (the two raised necks, 306-307, are not used - where they go
+## was not seen); 400-403 her body, the feathers lifting; 200-204 the
+## reflection under a side-on swan, rippling; 600-608 her turning to face you;
+## 700-707 the reflections of those; 500-502 a cygnet with its own reflection.
+## A side-on swan is picture 100 with this moment's neck laid over it at its
+## top left and body 28 across and 23 down, and the reflection right under her,
+## 60 down - which is where the capture of the real thing has them.
+##
+## From the capture: on black, swans side on, swimming across and a little up
+## or down at about 80 px/s with the control unset, then off the edge; turning
+## round by way of facing you. Synchronized Swim (inferred): one heading, one
+## pace, in step - a line across, in formation.
 
-const SWAN_COUNT := 5
-const TRAIL_LEN := 90
-const WP_PER_SWAN := 7
-const HORIZON := 0.55  # fraction of viewport height where water starts
-const MAX_Y := 0.44    # swans stay above this fraction so reflections stay on water
+const SPEEDS: Array = ["too slow", "just right", "too fast", "absurdly fast"]
+const PACE: Array = [80.0, 140.0, 260.0, 520.0]
+const NECK: Array = ["300", "301", "302", "303", "304", "305"]
+const BODY: Array = ["400", "401", "402", "403"]
+const RIPPLE: Array = ["200", "201", "202", "203", "204"]
+const TURN: Array = ["600", "601", "602", "603", "604", "605", "606", "607", "608"]
+const CYGNET: Array = ["500", "501", "502"]
 
-var _wp: Array = []      # per swan: PackedVector2Array of normalized waypoints
-var _phase: Array = []   # current path parameter (0..WP_PER_SWAN)
-var _speed: Array = []   # path units per second
-var _trail: Array = []   # per swan: PackedVector2Array of screen-space points
+@export var params: Dictionary = {"speed": 0, "num_swans": 4, "synchronized": false}
+
+var _art: AdArt
 var _rng := RandomNumberGenerator.new()
-
+var _pace: float = 80.0
+var _count: int = 4
+var _sync: bool = false
+var _w: float = 0.0
+var _h: float = 0.0
+var _s: float = 1.0
+var _heading: int = 1
+var _drift: float = 0.0
+## Each swan: {"x","y","dir","vy","neck","body","ripple","t","turn","turned","cygnets"}.
+var _swans: Array = []
 
 func _ready() -> void:
-	_rng.seed = 0x5A17
-	_wp.resize(SWAN_COUNT)
-	_phase.resize(SWAN_COUNT)
-	_speed.resize(SWAN_COUNT)
-	_trail.resize(SWAN_COUNT)
-	for i in SWAN_COUNT:
-		var center := Vector2(_rng.randf_range(0.15, 0.85), _rng.randf_range(0.10, 0.34))
-		var rx := _rng.randf_range(0.10, 0.30)
-		var ry := _rng.randf_range(0.04, minf(0.12, MAX_Y - center.y))
-		var pts := PackedVector2Array()
-		for k in WP_PER_SWAN:
-			var ang := TAU * float(k) / float(WP_PER_SWAN)
-			var jit := Vector2(_rng.randf_range(-0.25, 0.25), _rng.randf_range(-0.25, 0.25))
-			var p := center + Vector2((rx + jit.x * 0.1) * cos(ang), (ry + jit.y * 0.1) * sin(ang))
-			p.y = clampf(p.y, 0.05, MAX_Y)
-			pts.append(p)
-		_wp[i] = pts
-		_phase[i] = _rng.randf() * float(WP_PER_SWAN)
-		_speed[i] = _rng.randf_range(0.25, 0.55)
-		_trail[i] = PackedVector2Array()
-
+	_rng.seed = 0x5A95
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_art = AdArt.for_module("swans")
+	_pace = float(PACE[clampi(int(params.get("speed", 0)), 0, PACE.size() - 1)])
+	_count = clampi(int(params.get("num_swans", 4)), 1, 10)
+	_sync = bool(params.get("synchronized", false))
 
 func _frame(now: float, delta: float, size: Vector2) -> void:
-	if size.x <= 0.0 or size.y <= 0.0:
+	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
+	if _art == null:
 		return
-	_draw_sky_and_water(size)
-	var hy := size.y * HORIZON
-	for i in SWAN_COUNT:
-		_phase[i] = fmod(float(_phase[i]) + float(_speed[i]) * delta, float(WP_PER_SWAN))
-		var pos := _path_pos(_wp[i], float(_phase[i]), size)
-		var tr: PackedVector2Array = _trail[i]
-		tr.insert(0, pos)
-		if tr.size() > TRAIL_LEN:
-			tr.remove_at(TRAIL_LEN)
-		_draw_reflection(tr, hy, size, now)
-	_draw_waterline(hy, size)
-	for i in SWAN_COUNT:
-		if _trail[i].size() > 0:
-			_draw_swan(_trail[i][0], _trail_dir(i), size)
+	if size.x != _w or size.y != _h:
+		_w = size.x
+		_h = size.y
+		_s = maxf(1.0, roundi(minf(size.x, size.y) / 768.0))
+		_swans = []
+	if _swans.is_empty():
+		_begin()
+	for sw in _swans:
+		_move(sw, delta)
+	var order := _swans.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["y"]) < float(b["y"]))
+	for sw in order:
+		_draw_swan(sw)
 
+func _spawn(sw: Dictionary, enter: bool) -> void:
+	var dir: int = _heading if _sync else (1 if _rng.randf() < 0.5 else -1)
+	sw["dir"] = dir
+	sw["vy"] = _drift if _sync else _rng.randf_range(-0.25, 0.25)
+	sw["y"] = _rng.randf_range(30.0 * _s, _h - 100.0 * _s)
+	if enter:
+		sw["x"] = (-90.0 * _s) if dir > 0 else (_w + 10.0 * _s)
+	else:
+		sw["x"] = _rng.randf_range(0.0, _w - 80.0 * _s)
+	sw["neck"] = 300
+	sw["body"] = 400
+	sw["ripple"] = 0
+	sw["t"] = _rng.randf_range(0.0, 3.0)
+	sw["turn"] = -1.0
+	sw["turned"] = false
+	sw["cygnets"] = _rng.randi_range(1, 3) if _rng.randf() < 0.4 else 0
 
-func _trail_dir(i: int) -> float:
-	var tr: PackedVector2Array = _trail[i]
-	if tr.size() >= 2:
-		var d: Vector2 = tr[0] - tr[1]
-		if d.length_squared() > 0.0001:
-			return d.angle()
-	return 0.0
+func _begin() -> void:
+	_heading = 1 if _rng.randf() < 0.5 else -1
+	_drift = _rng.randf_range(-0.25, 0.25)
+	_swans = []
+	for i in range(_count):
+		var sw := {}
+		_spawn(sw, false)
+		if _sync:
+			# In formation: a line across, in step.
+			sw["x"] = ((-90.0 if _heading > 0 else _w + 10.0) * _s) - float(_heading) * float(i) * 130.0 * _s
+			sw["y"] = _h * 0.2 + float(i) * minf(110.0 * _s, (_h * 0.6) / maxf(1.0, float(_count - 1)))
+		_swans.append(sw)
 
-
-func _draw_sky_and_water(size: Vector2) -> void:
-	var bands := 8
-	var sh: int = int(bands * HORIZON)
-	for b in sh:
-		var f := float(b) / float(maxi(sh - 1, 1))
-		draw_rect(Rect2(Vector2(0, size.y * float(b) / float(bands)),
-				Vector2(size.x, size.y / float(bands) + 1.0)),
-				Color(0.05 + 0.25 * f, 0.05 + 0.16 * f, 0.16 + 0.16 * f).lerp(Color(0.95, 0.62, 0.30), pow(f, 3.0)))
-	for b in range(sh, bands):
-		var f2 := float(b - sh) / float(maxi(bands - sh - 1, 1))
-		draw_rect(Rect2(Vector2(0, size.y * float(b) / float(bands)),
-				Vector2(size.x, size.y / float(bands) + 1.0)),
-				Color(0.06, 0.13, 0.26).lerp(Color(0.01, 0.03, 0.09), f2))
-
-
-func _draw_waterline(hy: float, size: Vector2) -> void:
-	draw_line(Vector2(0, hy), Vector2(size.x, hy), Color(1.0, 0.85, 0.6, 0.35), 2.0)
-
-
-func _path_pos(pts: PackedVector2Array, u: float, size: Vector2) -> Vector2:
-	var n := pts.size()
-	if n < 2:
-		return Vector2(size.x * 0.5, size.y * 0.25)
-	var i := int(floorf(u)) % n
-	var t := u - floorf(u)
-	var p0: Vector2 = pts[(i - 1 + n) % n]
-	var p1: Vector2 = pts[i]
-	var p2: Vector2 = pts[(i + 1) % n]
-	var p3: Vector2 = pts[(i + 2) % n]
-	var cr := _catmull(p0, p1, p2, p3, t)
-	return Vector2(cr.x * size.x, cr.y * size.y)
-
-
-func _catmull(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: float) -> Vector2:
-	var t2 := t * t
-	var t3 := t2 * t
-	return 0.5 * ((2.0 * p1) + (-p0 + p2) * t
-			+ (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-			+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
-
-
-func _draw_reflection(tr: PackedVector2Array, hy: float, size: Vector2, now: float) -> void:
-	if tr.size() < 2:
+func _move(sw: Dictionary, dt: float) -> void:
+	sw["t"] = float(sw["t"]) + dt
+	# The reflection ripples; now and then she lifts her feathers or moves her head.
+	sw["ripple"] = floori(float(sw["t"]) * 6.0) % RIPPLE.size()
+	if _rng.randf() < dt * 0.6:
+		sw["neck"] = int(str(NECK[_rng.randi_range(0, NECK.size() - 1)]))
+	if _rng.randf() < dt * 0.8:
+		sw["body"] = int(str(BODY[_rng.randi_range(0, BODY.size() - 1)]))
+	var turn: float = float(sw["turn"])
+	if turn >= 0.0:
+		# Turning: round to face you, then on round the other way.
+		turn += dt * 8.0
+		var k: int = floori(turn)
+		var n: int = TURN.size()
+		if k == n and not bool(sw.get("turned", false)):
+			sw["dir"] = -int(sw["dir"])
+			sw["turned"] = true
+		if k >= n * 2 - 1:
+			sw["turn"] = -1.0
+			sw["turned"] = false
+			return
+		sw["turn"] = turn
 		return
-	for j in range(tr.size() - 1):
-		var k := 1.0 - float(j) / float(tr.size())
-		var a := 0.22 * k * k
-		if a < 0.01:
-			continue
-		var w1 := _mirror(tr[j], hy, now)
-		var w2 := _mirror(tr[j + 1], hy, now)
-		draw_line(w1, w2, Color(0.75, 0.85, 1.0, a), 0.5 + 2.0 * k)
-	var p0 := _mirror(tr[0], hy, now)
-	draw_circle(p0, 6.0, Color(0.8, 0.88, 1.0, 0.16))
+	sw["x"] = float(sw["x"]) + int(sw["dir"]) * _pace * _s * dt
+	sw["y"] = float(sw["y"]) + float(sw["vy"]) * _pace * _s * dt
+	if float(sw["y"]) < 10.0 * _s or float(sw["y"]) > _h - 90.0 * _s:
+		sw["vy"] = -float(sw["vy"])
+	if not _sync and _rng.randf() < dt * 0.03:
+		sw["turn"] = 0.0
+	var off: bool
+	if int(sw["dir"]) > 0:
+		off = float(sw["x"]) > _w + 20.0 * _s
+	else:
+		off = float(sw["x"]) < -110.0 * _s
+	if off:
+		if _sync:
+			var all_off := true
+			for o in _swans:
+				if int(o["dir"]) > 0:
+					if float(o["x"]) <= _w:
+						all_off = false
+						break
+				else:
+					if float(o["x"]) >= -100.0 * _s:
+						all_off = false
+						break
+			if all_off:
+				_begin()
+		else:
+			_spawn(sw, true)
 
+## Draw a part at (dx, dy) inside the swan's 75-wide box, mirrored when she
+## faces right. draw_bitmap mirrors about pos.x; centring it on the part's box
+## makes that the same box mirror the JS's translate+scale(-1,1) produces.
+func _part(sw: Dictionary, name: String, dx: float, dy: float) -> void:
+	var tex := _art.bitmap_texture(name)
+	if tex == null:
+		return
+	var right: bool = int(sw["dir"]) > 0
+	var bw: float = float(tex.get_width()) * _s
+	var bh: float = float(tex.get_height()) * _s
+	var x: float
+	if right:
+		x = float(sw["x"]) + (75.0 - dx - float(tex.get_width())) * _s
+	else:
+		x = float(sw["x"]) + dx * _s
+	var y: float = float(sw["y"]) + dy * _s
+	_art.draw_bitmap(self, name, Vector2(x + bw / 2.0, y + bh / 2.0), right, _s, true)
 
-func _mirror(p: Vector2, hy: float, now: float) -> Vector2:
-	var y := hy + (hy - p.y) * 0.85
-	var x := p.x + sin(now * 2.6 + p.y * 0.045) * 3.0
-	return Vector2(x, minf(y, get_viewport_rect().size.y - 1.0))
-
-
-func _draw_swan(pos: Vector2, facing: float, size: Vector2) -> void:
-	var r: float = maxf(size.y * 0.012, 4.0)
-	draw_set_transform(pos, facing, Vector2.ONE)
-	var body := PackedVector2Array([
-		Vector2(-2.0, -0.6) * r, Vector2(-1.0, -1.0) * r, Vector2(0.6, -0.9) * r,
-		Vector2(1.5, -0.3) * r, Vector2(1.2, 0.6) * r, Vector2(0.0, 1.0) * r,
-		Vector2(-1.4, 0.8) * r,
-	])
-	draw_colored_polygon(body, Color(0.96, 0.96, 0.98))
-	draw_circle(Vector2(1.5, -1.2) * r, r * 0.5, Color(0.98, 0.98, 1.0))
-	var beak := PackedVector2Array([
-		Vector2(1.8, -1.5) * r, Vector2(2.7, -1.15) * r, Vector2(1.8, -0.9) * r,
-	])
-	draw_colored_polygon(beak, Color(0.95, 0.55, 0.12))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+func _draw_swan(sw: Dictionary) -> void:
+	var cygnets: int = int(sw["cygnets"])
+	for i in range(cygnets):
+		# Her cygnets paddle along behind her.
+		var c := {
+			"x": float(sw["x"]) - float(sw["dir"]) * (84.0 + float(i) * 38.0) * _s,
+			"y": float(sw["y"]) + (20.0 + float(i % 2) * 12.0) * _s,
+			"dir": sw["dir"],
+		}
+		var ci: int = floori(float(sw["t"]) * 3.0 + float(i)) % CYGNET.size()
+		if ci < 0:
+			ci += CYGNET.size()
+		_part(c, str(CYGNET[ci]), 0.0, 0.0)
+	var turn: float = float(sw["turn"])
+	if turn >= 0.0:
+		var n: int = TURN.size()
+		var k: int = floori(turn)
+		var f: int = k if k < n else 2 * n - 2 - k
+		f = clampi(f, 0, n - 1)
+		var name := str(TURN[f])
+		var tex := _art.bitmap_texture(name)
+		var bh: float = float(tex.get_height()) if tex != null else 60.0
+		if f < 8:
+			_part(sw, str(700 + f), 0.0, bh)
+		_part(sw, name, 0.0, 60.0 - bh)
+		return
+	# The whole swan, then this moment's body and neck laid over it.
+	_part(sw, str(RIPPLE[int(sw["ripple"]) % RIPPLE.size()]), 0.0, 60.0)
+	_part(sw, "100", 0.0, 0.0)
+	_part(sw, str(int(sw["body"])), 28.0, 23.0)
+	_part(sw, str(int(sw["neck"])), 0.0, 0.0)

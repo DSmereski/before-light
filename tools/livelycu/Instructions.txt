@@ -1,0 +1,2 @@
+For more information:
+https://github.com/rocksdanister/lively/wiki/Command-Line-Controls

@@ -25,7 +25,7 @@ const MODULES := {
 	"chameleon": {"scene": "res://scenes/modules/chameleon.tscn", "status": "implemented"},
 	"clocks": {"scene": "res://scenes/modules/clocks.tscn", "status": "implemented"},
 	"confetti_factory": {"scene": "res://scenes/modules/confetti_factory.tscn", "status": "implemented"},
-	"daredevil_dan": {"scene": "", "status": "planned"},
+	"daredevil_dan": {"scene": "res://scenes/modules/daredevil_dan.tscn", "status": "implemented"},
 	"dominoes": {"scene": "res://scenes/modules/dominoes.tscn", "status": "implemented"},
 	"doodles": {"scene": "res://scenes/modules/doodles.tscn", "status": "implemented"},
 	"dos_shell": {"scene": "res://scenes/modules/dos_shell.tscn", "status": "implemented"},

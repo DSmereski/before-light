@@ -204,3 +204,56 @@ func draw_frame(
 		cv.draw_set_transform_matrix(Transform2D())
 	else:
 		cv.draw_texture_rect(at, Rect2((centre - dest_size * 0.5).round(), dest_size), false)
+
+
+## The tight src rect of frame `idx` in `seq`, index normalised the way
+## draw_frame normalises it. Returns Rect2() for unknown sequences.
+func frame_rect(seq: String, idx: int) -> Rect2:
+	if not _meta.has(seq):
+		return Rect2()
+	var frames: Array = _meta[seq]["frames"]
+	if frames.is_empty():
+		return Rect2()
+	var i: int = ((idx % frames.size()) + frames.size()) % frames.size()
+	var f: Dictionary = frames[i]
+	return Rect2(float(f["x"]), float(f["y"]), float(f["w"]), float(f["h"]))
+
+
+## Draw frame `idx` of `seq` into an arbitrary dest rect - non-uniform scale
+## for the originals' squashed blits (flattened scenery) and fixed-size strips
+## (Daredevil Dan's tank glass). Mirrored the same way draw_frame mirrors.
+func draw_frame_stretched(
+	cv: CanvasItem,
+	seq: String,
+	idx: int,
+	dest: Rect2,
+	flip: bool = false,
+	modulate: Color = Color.WHITE
+) -> void:
+	if not _meta.has(seq):
+		return
+	var frames: Array = _meta[seq]["frames"]
+	if frames.is_empty():
+		return
+	var i: int = ((idx % frames.size()) + frames.size()) % frames.size()
+	var f: Dictionary = frames[i]
+	var tex: Texture2D = _sheet(seq)
+	if tex == null:
+		return
+	var src := Rect2(float(f["x"]), float(f["y"]), float(f["w"]), float(f["h"]))
+	var key := seq + ":" + str(i)
+	var at: AtlasTexture
+	if _atlases.has(key):
+		at = _atlases[key]
+	else:
+		at = AtlasTexture.new()
+		at.atlas = tex
+		at.region = src
+		_atlases[key] = at
+	if flip:
+		var cx: float = dest.position.x + dest.size.x * 0.5
+		cv.draw_set_transform_matrix(Transform2D(Vector2(-1.0, 0.0), Vector2(0.0, 1.0), Vector2(cx, 0.0)))
+		cv.draw_texture_rect(at, Rect2(Vector2(-cx, dest.position.y), dest.size), false, modulate)
+		cv.draw_set_transform_matrix(Transform2D())
+	else:
+		cv.draw_texture_rect(at, dest, false, modulate)

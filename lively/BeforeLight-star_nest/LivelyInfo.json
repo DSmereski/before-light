@@ -1,22 +1,14 @@
 {
-  "Version": 2,
   "AppVersion": "2.2.1.0",
   "Title": "Before Light \u2014 Star Nest",
-  "Type": "godot",
-  "FileName": "C:\\Projects\\before-light\\exports\\BeforeLight.exe",
-  "Arguments": "star_nest",
-  "IsAbsolutePath": true,
+  "Thumbnail": null,
+  "Preview": null,
+  "Desc": "Before Light \u2014 Star Nest \u2014 Godot 4.8 recreation of the Berkeley Systems After Dark classic.",
   "Author": "Before Light (After Dark recreation)",
   "License": "MIT",
   "Contact": "",
-  "Desc": "Before Light \u2014 Star Nest \u2014 Godot 4.8 recreation of the Berkeley Systems After Dark classic, run as a live wallpaper via Lively.",
-  "Thumbnail": "",
-  "Preview": "",
-  "Tags": [
-    "after-dark",
-    "retro",
-    "godot",
-    "before-light"
-  ],
-  "Id": ""
+  "Type": 0,
+  "FileName": "C:\\Projects\\before-light\\exports\\BeforeLight.exe",
+  "Arguments": "star_nest",
+  "IsAbsolutePath": true
 }

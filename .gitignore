@@ -3,3 +3,4 @@
 exports/
 *.uid
 
+tools/*.zip

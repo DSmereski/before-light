@@ -1,0 +1,22 @@
+{
+  "Version": 2,
+  "AppVersion": "2.2.1.0",
+  "Title": "Before Light \u2014 Hallucinations",
+  "Type": "godot",
+  "FileName": "C:\\Projects\\before-light\\exports\\BeforeLight.exe",
+  "Arguments": "hallucinations",
+  "IsAbsolutePath": true,
+  "Author": "Before Light (After Dark recreation)",
+  "License": "MIT",
+  "Contact": "",
+  "Desc": "Before Light \u2014 Hallucinations \u2014 Godot 4.8 recreation of the Berkeley Systems After Dark classic, run as a live wallpaper via Lively.",
+  "Thumbnail": "",
+  "Preview": "",
+  "Tags": [
+    "after-dark",
+    "retro",
+    "godot",
+    "before-light"
+  ],
+  "Id": ""
+}

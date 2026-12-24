@@ -1,9 +1,12 @@
 extends "res://scripts/module_base.gd"
-## Marbles — ten glass marbles clack around a felt rink: elastic collisions,
-## swirl interiors and specular highlights.
+## Marbles — ten glass marbles clack around a felt rink: elastic collisions.
+## Each marble renders its real MARBLES.AD sprite: marble i uses sequence
+## strip str(8000 + i) and animates through the strip's frames as it rolls.
 
 const N := 10
 const REST := 0.96
+const SPRITE_MODULE := "marbles"
+const SPRITE_SEQ_BASE := 8000
 
 var _rng := RandomNumberGenerator.new()
 var _nx: Array[float] = []
@@ -13,11 +16,18 @@ var _vy: Array[float] = []
 var _tx: Array[float] = []
 var _ty: Array[float] = []
 var _rs: Array[float] = []
-var _hue: Array[float] = []
 var _sparks: Array[Dictionary] = []
 var _last_kick := 0.0
 var _last_spark := 0.0
 var _last_rink_h := -1.0
+
+# Real-art state: index.json frame rects + cached strip textures + roll phase.
+var _art: AdArt
+var _seqs: Dictionary = {}
+var _tex: Array[Texture2D] = []
+var _cell: Array[float] = []
+var _nframes: Array[int] = []
+var _ph: Array[float] = []
 
 func _ready() -> void:
 	_rng.seed = 0x4A2B13
@@ -31,7 +41,26 @@ func _ready() -> void:
 		_tx.append(0.0)
 		_ty.append(0.0)
 		_rs.append(_rng.randf_range(0.82, 1.18))
-		_hue.append(float(i) / float(N) + _rng.randf_range(-0.02, 0.02))
+	# Load the shipped MARBLES.AD index and cache one strip texture per marble.
+	_art = AdArt.for_module(SPRITE_MODULE)
+	var idx_path: String = String(AdArt.ROOT) + SPRITE_MODULE + "/index.json"
+	if FileAccess.file_exists(idx_path):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(idx_path))
+		if typeof(parsed) == TYPE_DICTIONARY and typeof(parsed.get("sequences", {})) == TYPE_DICTIONARY:
+			_seqs = parsed["sequences"]
+	for i in N:
+		var seq := str(SPRITE_SEQ_BASE + i)
+		var t: Texture2D = _art.bitmap_texture(seq) if _art != null else null
+		_tex.append(t)
+		var cell: float = 32.0
+		var nf: int = 0
+		if _seqs.has(seq):
+			var m: Dictionary = _seqs[seq]
+			cell = float(m.get("w", 32))
+			nf = int((m.get("frames", []) as Array).size())
+		_cell.append(maxf(cell, 1.0))
+		_nframes.append(nf)
+		_ph.append(_rng.randf_range(0.0, 24.0))
 
 func _frame(now: float, delta: float, size: Vector2) -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
@@ -127,21 +156,25 @@ func _frame(now: float, delta: float, size: Vector2) -> void:
 	draw_rect(Rect2(rink.position - Vector2(ft, ft), rink.size + Vector2(ft * 2.0, ft * 2.0)), Color(0.32, 0.19, 0.10), true)
 	draw_rect(rink, Color(0.06, 0.20, 0.12), true)
 	draw_rect(Rect2(rink.position, Vector2(rink.size.x, ft * 0.35)), Color(0.0, 0.0, 0.0, 0.25), true)
-	# marbles
+	# marbles: real MARBLES.AD sprite frames instead of drawn circles
 	for i in N:
 		var p := Vector2(rink.position.x + _nx[i] * rw, rink.position.y + _ny[i] * rh)
 		var ri2: float = r0 * _rs[i]
-		draw_circle(p + Vector2(ri2 * 0.18, ri2 * 0.24), ri2 * 1.02, Color(0.0, 0.0, 0.0, 0.35))
-		var base := Color.from_hsv(fposmod(_hue[i], 1.0), 0.72, 0.88)
-		draw_circle(p, ri2 * 1.04, base.darkened(0.55))
-		draw_circle(p, ri2, base)
-		var sw := Color.from_hsv(fposmod(_hue[i] + 0.45, 1.0), 0.8, 0.95, 0.75)
-		var soff := Vector2(sin(now * 0.7 + float(i)), cos(now * 0.6 + float(i) * 1.7)) * ri2 * 0.3
-		draw_circle(p + soff, ri2 * 0.42, sw)
-		draw_circle(p + soff * 0.5, ri2 * 0.18, Color(1.0, 1.0, 1.0, 0.5))
-		draw_circle(p + Vector2(-ri2 * 0.3, -ri2 * 0.3), ri2 * 0.62, Color(1.0, 1.0, 1.0, 0.10))
-		draw_circle(p + Vector2(-ri2 * 0.38, -ri2 * 0.42), ri2 * 0.22, Color(1.0, 1.0, 1.0, 0.85))
-		draw_circle(p + Vector2(ri2 * 0.3, ri2 * 0.35), ri2 * 0.1, Color(1.0, 1.0, 1.0, 0.3))
+		# roll animation: advance the phase by travelled pixels / sprite cell size
+		var speed: float = sqrt(_vx[i] * _vx[i] + _vy[i] * _vy[i])
+		_ph[i] += speed * dt / _cell[i]
+		var nf: int = _nframes[i]
+		var frame_i: int = int(_ph[i]) % maxi(nf, 1)
+		var tex: Texture2D = _tex[i]
+		if tex != null and nf > 0:
+			var fr: Rect2 = _art.frame_rect(str(SPRITE_SEQ_BASE + i), frame_i)
+			if not fr.has_area():
+				fr = Rect2(0.0, 0.0, _cell[i], _cell[i])
+			draw_texture_rect_region(tex, Rect2(p - Vector2(ri2, ri2), Vector2(ri2 * 2.0, ri2 * 2.0)), fr)
+		else:
+			# fallback if the art is missing: plain glass-ball circle
+			draw_circle(p + Vector2(ri2 * 0.18, ri2 * 0.24), ri2 * 1.02, Color(0.0, 0.0, 0.0, 0.35))
+			draw_circle(p, ri2, Color(0.65, 0.75, 0.9))
 	# collision sparks
 	var keep_s: Array[Dictionary] = []
 	for spk in _sparks:

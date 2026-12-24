@@ -1,62 +1,114 @@
-extends Node2D
-## Ray — a single bright beam sweeping and bending through dark space.
+extends "res://scripts/module_base.gd"
+## Ray — the shipped art (assets/ad/ray/index.json) is a set of ray-traced
+## object animations: 'traces' lists bouncsph, diabounc, diamond, multisph,
+## rotcube, rotpyra and torus — each a 768x96 strip of eight 96x96 frames with
+## per-frame y offsets (the bounce trajectory) plus a palette — and 'cat' is a
+## 5-frame walking-cat strip. The module cycles these animations; the previous
+## port drew a procedural light beam and used none of it (it also extended
+## Node2D directly instead of module_base). Note: the original .js motion model
+## beyond frame playback + y offsets is inferred from the index metadata.
 
-const SEGS := 48
-const STARS := 90
-var _t := 0.0
-var _sz := Vector2.ZERO
-var _inited := false
-var _stars: Array[Vector2] = []
-var _star_ph: Array[float] = []
-var _rng := RandomNumberGenerator.new()
+const ART_DIR := "res://assets/ad/ray/"
+const INDEX_PATH := ART_DIR + "index.json"
+const DETAULT_DELAY_MS := 90.0
 
-func _process(delta: float) -> void:
-	_t += clampf(delta, 0.0, 0.1)
-	var s := get_viewport_rect().size
-	if s.x < 2.0 or s.y < 2.0:
+var _names: PackedStringArray = PackedStringArray()
+var _rects: Dictionary = {}      # name -> Array[Rect2] frame rects
+var _ys: Dictionary = {}         # name -> Array[int] per-frame y offsets
+var _delays: Dictionary = {}     # name -> duration seconds per frame
+var _durs: PackedFloat64Array = PackedFloat64Array()
+var _total: float = 0.0
+var _loaded := false
+
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if not FileAccess.file_exists(INDEX_PATH):
 		return
-	if not _inited:
-		_rng.seed = 0x2A7
-		_stars.resize(STARS)
-		_star_ph.resize(STARS)
-		for i in range(STARS):
-			_stars[i] = Vector2(_rng.randf(), _rng.randf())
-			_star_ph[i] = _rng.randf_range(0.0, TAU)
-		_inited = true
-	_sz = s
-	queue_redraw()
-
-func _beam(origin: Vector2, reach: float, flex_amp: float) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	var base_ang := PI * 0.5 + sin(_t * 0.23) * 1.05
-	var dirv := Vector2.from_angle(base_ang)
-	var perp := Vector2(-dirv.y, dirv.x)
-	for i in range(SEGS + 1):
-		var f := float(i) / float(SEGS)
-		var wob := sin(_t * 1.4 + f * 7.0) * flex_amp * f \
-			+ sin(_t * 2.9 + f * 13.0) * flex_amp * 0.35 * f
-		pts.append(origin + dirv * (reach * f) + perp * wob)
-	return pts
-
-func _draw() -> void:
-	if _sz.x < 2.0 or _sz.y < 2.0:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(INDEX_PATH))
+	if typeof(parsed) != TYPE_DICTIONARY:
 		return
-	draw_rect(Rect2(Vector2.ZERO, _sz), Color(0.016, 0.016, 0.04), true)
-	for i in range(_stars.size()):
-		var sp := Vector2(_stars[i].x * _sz.x, _stars[i].y * _sz.y)
-		var tw := 0.18 + 0.16 * sin(_t * 2.0 + _star_ph[i])
-		draw_circle(sp, 1.2, Color(0.8, 0.85, 1.0, maxf(tw, 0.02)))
-	var origin := Vector2(_sz.x * 0.5, _sz.y * 0.03)
-	var reach := maxf(origin.distance_to(Vector2(0, _sz.y)), origin.distance_to(Vector2(_sz.x, _sz.y)))
-	reach *= 1.02
-	var pts := _beam(origin, reach, minf(_sz.x, _sz.y) * 0.06)
-	if pts.size() < 2:
+	var d: Dictionary = parsed
+	var traces: Variant = d.get("traces", {})
+	if typeof(traces) == TYPE_DICTIONARY:
+		var keys: Array = traces.keys()
+		keys.sort()
+		for k in keys:
+			var t: Dictionary = traces[k]
+			var w: int = int(t.get("w", 96))
+			var h: int = int(t.get("h", 96))
+			var count: int = maxi(1, int(t.get("count", 8)))
+			var rects: Array[Rect2] = []
+			for i in range(count):
+				rects.append(Rect2(float(i * w), 0.0, float(w), float(h)))
+			_names.append(str(k))
+			_rects[str(k)] = rects
+			var ys: Array = t.get("y", [])
+			var yarr: Array[int] = []
+			for yv in ys:
+				yarr.append(int(yv))
+			while yarr.size() < count:
+				yarr.append(0)
+			_ys[str(k)] = yarr
+			_delays[str(k)] = DETAULT_DELAY_MS / 1000.0
+	var cat: Variant = d.get("cat", {})
+	if typeof(cat) == TYPE_DICTIONARY:
+		var crects: Array[Rect2] = []
+		for fr in cat.get("frames", []):
+			crects.append(Rect2(float(fr[0]), float(fr[1]), float(fr[2]), float(fr[3])))
+		if crects.size() > 0:
+			_names.append("cat")
+			_rects["cat"] = crects
+			var cyarr: Array[int] = []
+			for i in crects.size():
+				cyarr.append(0)
+			_ys["cat"] = cyarr
+			_delays["cat"] = maxf(0.016, float(cat.get("delay", 23)) / 1000.0)
+	_total = 0.0
+	for i in _names.size():
+		var n: String = _names[i]
+		var dur: float = float(_rects[n].size()) * float(_delays[n])
+		_durs.append(dur)
+		_total += dur
+	_loaded = _names.size() > 0
+
+
+func _tex(name: String) -> Texture2D:
+	var key := ART_DIR + name + ".png"
+	if ResourceLoader.exists(key):
+		return load(key)
+	return null
+
+
+func _frame(now: float, _delta: float, size: Vector2) -> void:
+	if size.x <= 0.0 or size.y <= 0.0:
 		return
-	draw_polyline(pts, Color(0.55, 0.80, 1.0, 0.10), 18.0)
-	draw_polyline(pts, Color(0.70, 0.88, 1.0, 0.32), 7.0)
-	draw_polyline(pts, Color(1.0, 1.0, 1.0, 0.95), 2.5)
-	var tip: Vector2 = pts[pts.size() - 1]
-	draw_circle(tip, 14.0, Color(0.6, 0.85, 1.0, 0.22))
-	draw_circle(tip, 5.0, Color(1.0, 1.0, 1.0, 0.9))
-	draw_circle(origin, 16.0, Color(0.6, 0.85, 1.0, 0.18))
-	draw_circle(origin, 6.0, Color(1.0, 1.0, 1.0, 0.85))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.016, 0.016, 0.04), true)
+	if not _loaded or _total <= 0.0:
+		return
+	var t: float = fmod(now, _total)
+	var idx: int = 0
+	for i in _names.size():
+		if t < _durs[i]:
+			idx = i
+			break
+		t -= _durs[i]
+	var name: String = _names[idx]
+	var tex: Texture2D = _tex(name)
+	if tex == null:
+		return
+	var rects: Array[Rect2] = _rects[name]
+	var f: int = clampi(int(t / maxf(0.001, float(_delays[name]))), 0, rects.size() - 1)
+	var s: float = maxf(1.0, size.y / 480.0)
+	var rect: Rect2 = rects[f]
+	var sp: Vector2 = Vector2(rect.size.x, rect.size.y) * s
+	var ys: Array[int] = _ys[name]
+	var yoff: float = float(ys[clampi(f, 0, ys.size() - 1)]) * s
+	var dest := Rect2(size * 0.5 - sp * 0.5 + Vector2(0.0, yoff), sp)
+	draw_texture_rect(tex, dest, false)
+	# caption: the name of the current animation, bottom-left
+	var font: Font = ThemeDB.fallback_font
+	if font != null:
+		draw_string(font, Vector2(size.x * 0.05, size.y * 0.94), name.to_upper(),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(size.y * 0.02)),
+				Color(0.55, 0.7, 0.9, 0.4))

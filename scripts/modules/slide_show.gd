@@ -1,10 +1,16 @@
 extends "res://scripts/module_base.gd"
-## Slide Show — a projector in a dark room cycles framed abstract slides:
-## each fades through black with Ken Burns drift, dust motes and grain.
+## Slide Show — a projector in a dark room cycles slides. The shipped art
+## (assets/ad/slide/index.json) is the real BITMAPS.ADC/PICTURES.ADC catalog:
+## adlogo, toastvga, baby-bottle, bad-dog, fishies, flying-toaster,
+## guernsey-madness, hula-girl, marbles, out-n-about, rodger-dodger, rps,
+## super-guy. Those images are now cycled inside the projector frame; the
+## procedural styles remain as fallback when the catalog cannot be read.
 
 const PER := 7.0
 const STYLES := 6
+const ART_INDEX := "res://assets/ad/slide/index.json"
 
+var _slide_ids: Array[String] = []
 var _rng := RandomNumberGenerator.new()
 var _motes: Array[Vector2] = []
 var _mote_ph: Array[float] = []
@@ -14,6 +20,16 @@ func _ready() -> void:
 	for i in 36:
 		_motes.append(Vector2(_rng.randf(), _rng.randf()))
 		_mote_ph.append(_rng.randf_range(0.0, TAU))
+	if FileAccess.file_exists(ART_INDEX):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ART_INDEX))
+		if typeof(parsed) == TYPE_DICTIONARY:
+			var bmps: Variant = parsed.get("bitmaps", {})
+			if typeof(bmps) == TYPE_DICTIONARY:
+				var keys: Array = bmps.keys()
+				keys.sort()
+				for k in keys:
+					_slide_ids.append(str(k))
+
 
 func _slide_rect(size: Vector2) -> Rect2:
 	var sh: float = size.y * 0.66
@@ -84,6 +100,21 @@ func _art(idx: int, r: Rect2, now: float) -> void:
 			var a3: float = t3 * TAU * 3.5 + now * 0.4
 			draw_circle(cc2 + Vector2(cos(a3), sin(a3)) * (mr2 * t3), maxf(1.2, minf(r.size.x, r.size.y) * 0.02 * (1.0 - t3 * 0.6)), Color.from_hsv(fposmod(hue0 + t3 * 0.7, 1.0), 0.8, 0.95))
 
+func _art_tex(id: String, r: Rect2) -> void:
+	var path := "res://assets/ad/slide/" + id + ".png"
+	if not ResourceLoader.exists(path):
+		return
+	var tex: Texture2D = load(path)
+	if tex == null:
+		return
+	var ts := Vector2(tex.get_size())
+	if ts.x < 1.0 or ts.y < 1.0:
+		return
+	var k: float = minf(r.size.x / ts.x, r.size.y / ts.y)
+	var dest := Vector2(ts.x, ts.y) * k
+	draw_texture_rect(tex, Rect2(r.position + (r.size - dest) * 0.5, dest), false)
+
+
 func _frame(now: float, delta: float, size: Vector2) -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
@@ -115,7 +146,10 @@ func _frame(now: float, delta: float, size: Vector2) -> void:
 	var aw: float = sr.size.x / zoom
 	var ah: float = sr.size.y / zoom
 	var ar := Rect2(gc.x - aw * 0.5, gc.y - ah * 0.5, aw, ah)
-	_art(idx, ar, now)
+	if not _slide_ids.is_empty():
+		_art_tex(_slide_ids[idx % _slide_ids.size()], ar)
+	else:
+		_art(idx, ar, now)
 	if a < 1.0:
 		draw_rect(ar, Color(0.0, 0.0, 0.0, 1.0 - a), true)
 	# dust motes drifting in the projector light

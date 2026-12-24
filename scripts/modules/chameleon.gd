@@ -1,147 +1,112 @@
 extends "res://scripts/module_base.gd"
-## Chameleon — color-shifting lizard on a branch: hue-cycling skin, drifting
-## camo spots, orbiting eye turret, curled tail. Fully procedural, seamless.
+## Chameleon — CHAM.AD, ported from the shipped artwork.
+##
+## The module's whole resource is six animated sets of one green, yellow-faced
+## chameleon with a curled tail (the ripped sheets assets/ad/cham 1000-1005;
+## 1000 is his walk cycle, the rest his poses, 1005 an orange set). The old
+## port drew a procedural polygon lizard and never touched a single one of
+## those frames; this one plays them: he walks across the screen on the walk
+## cycle, stops now and then to live through another pose set where he stands,
+## turns round at the ends of his beat and goes back the other way.
+##
+## Frames are drawn centred, mirrored in x when he moves left (the art faces
+## right), at the sheet's own size scaled up only on big screens — the same
+## blitting every other port here uses.
 
-const SPOTS := 14
-const LEAVES := 9
-const SPORES := 20
+const ART := "cham"
+const SEQS: Array = ["1000", "1001", "1002", "1003", "1004", "1005"]
+const WALK_SEQ := "1000"
+## The rip's own playback rate.
+const FPS := 10.0
+## Pixels he advances per animation frame while walking.
+const STEP_PX := 6.0
+## How long a walk act lasts (animation frames) before he may stop.
+const WALK_MIN := 25
+const WALK_MAX := 90
+## How long a pose act lasts once he settles into one.
+const POSE_MIN := 20
+const POSE_MAX := 80
+## Chance his next act is a walk rather than a pose.
+const WALK_CHANCE := 0.65
+
+@export var params: Dictionary = {}
 
 var _rng := RandomNumberGenerator.new()
-var _su: Array[float] = []
-var _sv: Array[float] = []
-var _sr: Array[float] = []
-var _sph: Array[float] = []
-var _lx: Array[float] = []
-var _ly: Array[float] = []
-var _lsz: Array[float] = []
-var _lrot: Array[float] = []
-var _px: Array[float] = []
-var _py: Array[float] = []
-var _pph: Array[float] = []
+var _art: AdArt
+var _size := Vector2.ZERO
+var _s: float = 1.0
+var _acc: float = 0.0
+var _frame_i: int = 0
+var _left: int = 0
+var _seq: String = WALK_SEQ
+var _walking: bool = true
+var _x: float = 0.0
+var _y: float = 0.0
+var _dir: float = -1.0
 
 func _ready() -> void:
 	_rng.seed = 0xC4A1
-	for i in SPOTS:
-		var a := _rng.randf_range(0.0, TAU)
-		var rr := sqrt(_rng.randf()) * 0.82
-		_su.append(cos(a) * rr)
-		_sv.append(sin(a) * rr * 0.75)
-		_sr.append(_rng.randf_range(0.09, 0.2))
-		_sph.append(_rng.randf_range(0.0, TAU))
-	for i in LEAVES:
-		_lx.append(_rng.randf_range(0.03, 0.97))
-		_ly.append(_rng.randf_range(0.05, 0.6))
-		_lsz.append(_rng.randf_range(0.05, 0.13))
-		_lrot.append(_rng.randf_range(0.0, TAU))
-	for i in SPORES:
-		_px.append(_rng.randf())
-		_py.append(_rng.randf_range(0.05, 0.95))
-		_pph.append(_rng.randf_range(0.0, TAU))
+	_art = AdArt.for_module(ART)
 
 func _frame(now: float, delta: float, size: Vector2) -> void:
 	if size.y <= 0.0 or size.x <= 0.0:
 		return
-	var bg := Gradient.new()
-	bg.set_color(0, Color(0.035, 0.11, 0.10))
-	bg.set_color(1, Color(0.012, 0.04, 0.05))
-	var gt := GradientTexture2D.new()
-	gt.gradient = bg
-	gt.fill = 1
-	draw_texture_rect(gt, Rect2(Vector2.ZERO, size), false)
-	var s: float = size.y * 0.17
-	# background leaves — subtle hue drift keeps the whole world camouflaging
-	for i in LEAVES:
-		var lc := Vector2(_lx[i], _ly[i]) * size
-		var lr: float = _lrot[i] + 0.12 * sin(now * 0.25 + i * 1.7)
-		var lcol := Color.from_hsv(fposmod(0.34 + 0.07 * sin(now * 0.16 + i), 1.0), 0.55, 0.17, 0.85)
-		var lp := PackedVector2Array()
-		for k in 17:
-			var a := float(k) / 16.0 * TAU
-			var lxv := cos(a) * _lsz[i] * size.y
-			var lyv := sin(a) * _lsz[i] * size.y * 0.34
-			lp.append(lc + Vector2(cos(lr) * lxv - sin(lr) * lyv, sin(lr) * lxv + cos(lr) * lyv))
-		draw_colored_polygon(lp, lcol)
-	# drifting spores
-	for i in SPORES:
-		var sp := Vector2(
-			(_px[i] + 0.03 * sin(now * 0.22 + _pph[i])) * size.x,
-			(_py[i] + 0.04 * cos(now * 0.18 + _pph[i] * 1.3)) * size.y)
-		var sa := 0.10 + 0.10 * sin(now * 1.6 + _pph[i] * 2.2)
-		draw_circle(sp, maxf(1.4, size.y * 0.0022), Color(0.75, 0.95, 0.8, sa))
-	# branch
-	var by := size.y * 0.735
-	var bpts := PackedVector2Array()
-	for k in 25:
-		var t := float(k) / 24.0
-		bpts.append(Vector2(lerpf(size.x * 0.04, size.x * 0.96, t),
-			by + sin(t * PI) * size.y * 0.014 - (t - 0.5) * size.y * 0.02))
-	draw_polyline(bpts, Color(0.17, 0.12, 0.08), maxf(3.0, size.y * 0.013))
-	# creature anchor
-	var foot_y: float = by + size.y * 0.014
-	var O := Vector2(size.x * 0.5, foot_y - s * 1.18)
-	var rx := s * 1.15
-	var ry := s * 0.72
-	var h: float = (now * 0.045) - floor(now * 0.045)
-	var body_col := Color.from_hsv(h, 0.62, 0.62)
-	var dark_col := Color.from_hsv(h, 0.7, 0.34)
-	var leg_col := Color.from_hsv(h, 0.65, 0.45)
-	# far legs (darker, behind body)
-	var shF := O + Vector2(rx * 0.5, ry * 0.4)
-	var hipH := O + Vector2(-rx * 0.55, ry * 0.38)
-	var footFF := Vector2(O.x + rx * 0.72, foot_y)
-	var footFH := Vector2(O.x - rx * 0.78, foot_y)
-	draw_polyline(PackedVector2Array([shF + Vector2(s * 0.14, s * 0.06), shF.lerp(footFF, 0.5) + Vector2(s * 0.34, -s * 0.06), footFF]), Color.from_hsv(h, 0.7, 0.28), s * 0.13)
-	draw_polyline(PackedVector2Array([hipH + Vector2(-s * 0.12, s * 0.06), hipH.lerp(footFH, 0.5) + Vector2(-s * 0.36, -s * 0.08), footFH]), Color.from_hsv(h, 0.7, 0.28), s * 0.14)
-	# curled tail — tapered chain of circles spiraling inward
-	var B := O + Vector2(-rx * 0.92, -ry * 0.05)
-	var Cc := B + Vector2(-s * 0.45, s * 0.52)
-	var r0 := (B - Cc).length()
-	var a0 := (B - Cc).angle()
-	for k in 30:
-		var t := float(k) / 29.0
-		var ang := a0 + t * TAU * 1.55
-		var rr := lerpf(r0, r0 * 0.16, t)
-		draw_circle(Cc + Vector2(cos(ang), sin(ang)) * rr, lerpf(s * 0.17, s * 0.035, t), Color.from_hsv(h, 0.6, 0.5))
-	# body
-	var bpts2 := PackedVector2Array()
-	for k in 26:
-		var a := float(k) / 25.0 * TAU
-		var bump := 1.0 + 0.16 * maxf(sin(a), 0.0)
-		bpts2.append(O + Vector2(cos(a) * rx, sin(a) * ry * bump))
-	draw_colored_polygon(bpts2, body_col)
-	# belly sheen
-	var bel := PackedVector2Array()
-	for k in 18:
-		var a := float(k) / 17.0 * TAU
-		bel.append(O + Vector2(cos(a) * rx * 0.7, ry * 0.42 + sin(a) * ry * 0.4))
-	draw_colored_polygon(bel, Color.from_hsv(fposmod(h + 0.06, 1.0), 0.45, 0.85, 0.3))
-	# camo spots — drift slowly and shift through complementary hues
-	for i in SPOTS:
-		var drift := Vector2(sin(now * 0.37 + _sph[i]), cos(now * 0.29 + _sph[i] * 1.7)) * s * 0.05
-		var p := O + Vector2(_su[i] * rx, _sv[i] * ry) + drift
-		var sh2 := fposmod(h + 0.42 + 0.13 * sin(now * 0.21 + _sph[i]), 1.0)
-		draw_circle(p, _sr[i] * s, Color.from_hsv(sh2, 0.8, 0.9, 0.7))
-	# dorsal crest spikes
-	var spike_col := Color.from_hsv(fposmod(h + 0.5, 1.0), 0.6, 0.78)
-	for k in 9:
-		var a := lerpf(PI * 1.12, PI * 1.88, float(k) / 8.0)
-		var p := O + Vector2(cos(a) * rx, sin(a) * ry)
-		var dir := (p - O).normalized()
-		var perp := Vector2(-dir.y, dir.x)
-		draw_colored_polygon(PackedVector2Array([p - perp * s * 0.07, p + dir * s * 0.2, p + perp * s * 0.07]), spike_col)
-	# head + casque + snout + mouth
-	var hc := O + Vector2(rx * 0.98, -ry * 0.42)
-	draw_circle(hc, s * 0.52, body_col)
-	draw_colored_polygon(PackedVector2Array([hc + Vector2(-s * 0.32, -s * 0.28), hc + Vector2(s * 0.12, -s * 0.9), hc + Vector2(s * 0.46, -s * 0.08)]), body_col)
-	draw_colored_polygon(PackedVector2Array([hc + Vector2(s * 0.2, -s * 0.16), hc + Vector2(s * 0.88, s * 0.06), hc + Vector2(s * 0.24, s * 0.3)]), body_col)
-	draw_line(hc + Vector2(s * 0.3, s * 0.2), hc + Vector2(s * 0.82, s * 0.12), dark_col, maxf(1.5, s * 0.045))
-	# near legs (in front of body) with gripping feet
-	draw_polyline(PackedVector2Array([shF, shF.lerp(footFF, 0.5) + Vector2(s * 0.3, -s * 0.1), footFF]), leg_col, s * 0.16)
-	draw_polyline(PackedVector2Array([hipH, hipH.lerp(footFH, 0.5) + Vector2(-s * 0.32, -s * 0.12), footFH]), leg_col, s * 0.17)
-	draw_circle(footFF + Vector2(s * 0.09, -s * 0.02), s * 0.1, leg_col)
-	draw_circle(footFH + Vector2(-s * 0.09, -s * 0.02), s * 0.1, leg_col)
-	# eye turret with wandering pupil
-	var ec := hc + Vector2(s * 0.18, -s * 0.06)
-	draw_circle(ec, s * 0.2, Color.from_hsv(fposmod(h + 0.08, 1.0), 0.4, 0.92))
-	var ea := now * 0.7 + sin(now * 1.9) * 1.4 + sin(now * 0.53) * 2.0
-	draw_circle(ec + Vector2(cos(ea), sin(ea)) * s * 0.09, s * 0.085, Color(0.05, 0.05, 0.06))
+	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK, true)
+	if _art == null:
+		return
+	if size != _size:
+		_size = size
+		# The art's own size on a 768-tall screen; bigger only on a big one.
+		_s = maxf(1.0, floori(minf(size.x, size.y) / 768.0))
+		_x = _rand(_size.x * 0.2, _size.x * 0.8)
+		_y = _rand(_size.y * 0.55, _size.y * 0.85)
+		_dir = -1.0 if _rng.randf() < 0.5 else 1.0
+		_pick_act()
+		_acc = 0.0
+	_acc += delta
+	var stepped: bool = false
+	while _acc >= 1.0 / FPS:
+		_acc -= 1.0 / FPS
+		_step_frame()
+		stepped = true
+	if stepped:
+		_draw()
+
+## One animation tick: advance the pose, and walk if this act is a walk.
+func _step_frame() -> void:
+	var count: int = maxi(1, _art.frame_count(_seq))
+	_frame_i = (_frame_i + 1) % count
+	if _walking:
+		_x += _dir * STEP_PX * _s
+		if _x < _size.x * 0.05 or _x > _size.x * 0.95:
+			_dir = -_dir
+	_left -= 1
+	if _left <= 0:
+		_pick_act()
+
+## The next act: a walk along the screen, or a pose played where he stands.
+func _pick_act() -> void:
+	if _walking and _rng.randf() < WALK_CHANCE:
+		_seq = WALK_SEQ
+		_walking = true
+		_left = _rand_i(WALK_MIN, WALK_MAX)
+	else:
+		_seq = str(SEQS[_rng.randi_range(0, SEQS.size() - 1)])
+		if _seq == WALK_SEQ:
+			_walking = true
+			_left = _rand_i(WALK_MIN, WALK_MAX)
+		else:
+			_walking = false
+			_left = _rand_i(POSE_MIN, POSE_MAX)
+	_frame_i = 0
+
+func _draw() -> void:
+	# The art faces right; mirror him when he moves left.
+	_art.draw_frame(self, _seq, _frame_i, Vector2(roundf(_x), roundf(_y)),
+			_dir < 0.0, _s)
+
+func _rand(a: float, b: float) -> float:
+	return _rng.randf_range(a, b)
+
+func _rand_i(a: int, b: int) -> int:
+	return a + _rng.randi_range(0, b - a)

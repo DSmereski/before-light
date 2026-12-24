@@ -17,5 +17,9 @@ catalog as live wallpapers for Windows and Linux — modern rendering, original 
   layer `background`. Wayland compositors vary; docs per target in docs/.
 
 ## Status
-Wave 1 (10 flagship modules) implemented; remainder implemented in waves via the
-module contract in `scripts/module_base.gd`.
+Catalog complete: 93/93 registry modules implemented and headless-verified on Godot 4.8
+(built in waves per the module contract in `scripts/module_base.gd`).
+Fidelity tiers (see `docs/ref_mapping.json`): 33 modules are ports verified against
+vendored original sources in `assets/ad/`; the remainder are recreations from art/wiki
+references without a verifiable source file. Windows release binary is exported from
+this project (`exports/`, gitignored); Linux builds via the `Linux` export preset.

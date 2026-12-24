@@ -45,22 +45,22 @@
   "module": "geobounce",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "geobounce",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "gravity",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "gravity",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "mandelbrot",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "mandelbrot",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "hard_rain",
@@ -73,8 +73,8 @@
   "module": "artist",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "artist",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "bad_dog",
@@ -164,8 +164,8 @@
   "module": "dos_shell",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "dosshell",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "dots",
@@ -178,8 +178,8 @@
   "module": "down_the_drain",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "draino",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "einstein",
@@ -304,7 +304,7 @@
   "module": "messages",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "messages",
+  "js": "messages-40",
   "kind": "procedural"
  },
  {
@@ -339,8 +339,8 @@
   "module": "mountains",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "mountains",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "mowin_man",
@@ -353,8 +353,8 @@
   "module": "nirvana",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "nirvana",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "pipes",
@@ -367,8 +367,8 @@
   "module": "puzzle",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "puzzle",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "rat_race",
@@ -381,15 +381,15 @@
   "module": "rose",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "rose",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "satori",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "satori",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "slide_show",
@@ -402,15 +402,15 @@
   "module": "spheres",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "spheres",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "stained_glass",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "stained",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "twiddle",
@@ -570,15 +570,15 @@
   "module": "photon",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "photon",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "punch",
   "in_wiki_catalog": false,
   "art": null,
-  "js": "punch",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "raindrop",
@@ -619,15 +619,15 @@
   "module": "tunnel",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "tunnel",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "warp",
   "in_wiki_catalog": true,
   "art": null,
-  "js": "warp",
-  "kind": "procedural"
+  "js": null,
+  "kind": null
  },
  {
   "module": "wmorph",

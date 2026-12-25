@@ -221,8 +221,15 @@ func _launch_wallpaper() -> void:
 	if _selected.is_empty():
 		return
 	var exe := OS.get_executable_path()
-	var proj := ProjectSettings.globalize_path("res://")
-	OS.create_process(exe, PackedStringArray(["--path", proj, "res://scenes/main.tscn", "--", _selected]))
+	if exe.get_file().to_lower().begins_with("godot"):
+		# Running from the editor/dev binary: point it at this project explicitly.
+		var proj := ProjectSettings.globalize_path("res://")
+		OS.create_process(exe, PackedStringArray(["--path", proj, "res://scenes/main.tscn", "--", _selected]))
+	else:
+		# Running from the exported exe: its embedded PCK IS this project; passing
+		# --path would resolve next to the self-extracted temp binary (no project)
+		# and the child dies silently. Everything after `--` are user args.
+		OS.create_process(exe, PackedStringArray(["--", _selected]))
 
 ## Rebuild the right-panel controls for the selected module's `params` dict.
 func _rebuild_module_controls() -> void:

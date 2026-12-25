@@ -19,6 +19,7 @@ extends "res://scripts/module_base.gd"
 
 @export var params := {
 	"discipline": 2,          # 0 Lax, 1 Easygoing, 2 Moderate, 3 Strict, 4 Dictatorial
+	"backdrop": "",           # image path to run over (e.g. your wallpaper); empty = plain black
 	"freeze_motion": false,
 	"shuffle_behaviors": true,
 	"debug": 0,               # 0 All, 3 Trash, 4 Inside Desk, 7 Good, 8 Non-desktop
@@ -33,6 +34,8 @@ const MESS := [14, 10, 7, 4, 2]
 const CATEGORY := {3: "trash", 4: "inside", 6: "dig", 7: "good", 8: "inside"}
 
 var _rng := RandomNumberGenerator.new()
+var _backdrop_src: String = ""
+var _backdrop_tex: Texture2D = null
 
 var _mischief: float = 0.5
 var _mess: int = 7
@@ -83,7 +86,7 @@ func _frame(now: float, delta: float, size: Vector2) -> void:
 			_rest -= 1.0 / FPS
 			if _rest <= 0.0:
 				_next()
-	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK, true)
+	_draw_backdrop(size)
 	var art := AdArt.for_module(ART)
 	# Everything he has already wrecked stays on screen, oldest trimmed off first.
 	for m in _marks:
@@ -387,3 +390,26 @@ func _finish() -> void:
 	_pending = {}
 	_f = 0
 	_rest = _rand_f(0.5, 2.5)
+
+## Screen canvas: the original drew onto whatever the desktop showed; as a
+## wallpaper we cannot see the real desktop, so `backdrop` names an image to
+## stand in for it (file path or res://). Empty keeps the plain black fill.
+func _draw_backdrop(size: Vector2) -> void:
+	var src := str(params.get("backdrop", ""))
+	if src.is_empty():
+		draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK, true)
+		return
+	if src != _backdrop_src:
+		_backdrop_src = src
+		_backdrop_tex = null
+		if src.begins_with("res://") or src.begins_with("user://"):
+			if ResourceLoader.exists(src):
+				_backdrop_tex = load(src) as Texture2D
+		elif FileAccess.file_exists(src):
+			var img := Image.load_from_file(src)
+			if img != null:
+				_backdrop_tex = ImageTexture.create_from_image(img)
+	if _backdrop_tex != null:
+		draw_texture_rect(_backdrop_tex, Rect2(Vector2.ZERO, size), false)
+	else:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0.1, 0.12), true)

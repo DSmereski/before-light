@@ -7,7 +7,7 @@ catalog as live wallpapers for Windows and Linux — modern rendering, original 
 - Entry: `godot --path . -- <module>` (default `starfield`)
 - Resolution-safe by contract: modules draw against the live viewport size
   (tested targets: 5440×1440 spanned and standard 16:9)
-- Catalog + status: `scripts/registry.gd` (`implemented` / `planned`)
+- Catalog + status: `scripts/registry.gd` (`implemented` / `unverified` / `planned`)
 
 ## Live wallpaper usage
 - **Windows:** Lively Wallpaper (free) → add app → `before_light.exe -- <module>`;
@@ -17,9 +17,11 @@ catalog as live wallpapers for Windows and Linux — modern rendering, original 
   layer `background`. Wayland compositors vary; docs per target in docs/.
 
 ## Status
-Catalog complete: 93/93 registry modules implemented and headless-verified on Godot 4.8
-(built in waves per the module contract in `scripts/module_base.gd`).
-Fidelity tiers (see `docs/ref_mapping.json`): 33 modules are ports verified against
-vendored original sources in `assets/ad/`; the remainder are recreations from art/wiki
-references without a verifiable source file. Windows release binary is exported from
-this project (`exports/`, gitignored); Linux builds via the `Linux` export preset.
+93 modules in the registry; **33 are implemented and shown in the app** — every one a
+port verified against vendored original sources in `assets/ad/` (per
+`docs/ref_mapping.json`; 32 art-backed + starfield). The other 60 are `unverified`:
+built during earlier waves but lacking a verifiable source file, so per policy they
+stay hidden from the browser until each is sourced and audited
+(audit wave of 12/24: all 33 audited by parallel review — 19 faithful as-is,
+14 rewritten to their real AD data). Windows release binary is exported from this
+project (`exports/`, gitignored); Linux builds via the `Linux` export preset.

@@ -16,14 +16,25 @@ var _slide_t := 0.0
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.is_empty() or args[0] == "app":
+	var mod := ""
+	if not args.is_empty():
+		mod = args[0]
+	else:
+		# Exported exe without `--`: the wrapper consumes the bare token as a
+		# scene path (e.g. `BeforeLight.exe bad_dog`), so it never reaches
+		# user args. Match any raw argv token against registry names instead.
+		for a in OS.get_cmdline_args():
+			if Registry.MODULES.has(a):
+				mod = a
+				break
+	if mod == "" or mod == "app":
 		_app_mode = true
 		get_window().mode = Window.MODE_WINDOWED
 		get_window().size = Vector2i(1280, 800)
 		add_child(preload("res://scenes/app.tscn").instantiate())
 		print("Before Light boot ok | mode=app")
 	else:
-		_setup_wallpaper(args[0])
+		_setup_wallpaper(mod)
 
 func _setup_wallpaper(mod_name: String) -> void:
 	for k in Registry.MODULES:

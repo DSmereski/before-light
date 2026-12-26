@@ -9,6 +9,6 @@
   "Contact": "",
   "Type": 0,
   "FileName": "C:\\Projects\\before-light\\exports\\BeforeLight.exe",
-  "Arguments": "meadow",
+  "Arguments": "-- meadow",
   "IsAbsolutePath": true
 }

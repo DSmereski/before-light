@@ -29,11 +29,45 @@ func _ready() -> void:
 	_select(start if start in _all else (_all[0] if not _all.is_empty() else ""))
 
 func _build_ui() -> void:
+	# After Dark-era frame: silver Win95 chrome + blue title bar around the shell.
+	theme = Win95Theme.build()
+	var shell := PanelContainer.new()
+	shell.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(shell)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	shell.add_child(vbox)
+
+	var titlebar := Panel.new()
+	titlebar.theme_type_variation = "TitleBar"
+	titlebar.custom_minimum_size = Vector2(0, 26)
+	vbox.add_child(titlebar)
+	var tb := HBoxContainer.new()
+	tb.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	tb.offset_bottom = 26
+	tb.add_theme_constant_override("separation", 6)
+	titlebar.add_child(tb)
+	var tlabel := Label.new()
+	tlabel.text = "Before Light — After Dark"
+	tlabel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tb.add_child(tlabel)
+	for btext in ["—", "□", "×"]:
+		var b := Button.new()
+		b.text = btext
+		b.flat = true
+		b.focus_mode = Control.FOCUS_NONE
+		if btext == "×":
+			b.pressed.connect(func(): get_window().quit())
+		elif btext == "—":
+			b.pressed.connect(func(): get_window().mode = Window.MODE_MINIMIZED)
+		tb.add_child(b)
+	DisplayServer.window_set_title("Before Light — After Dark")
+
 	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for m in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
 		margin.add_theme_constant_override(m, 12)
-	add_child(margin)
+	vbox.add_child(margin)
 	var hbox := HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 12)
 	margin.add_child(hbox)

@@ -80,9 +80,13 @@ func _rebuild_windows() -> void:
 		_extra_windows.append(w)
 	_slide_t = 0.0
 
+## The primary screen always shows the saver that was launched (or cycled to);
+## saved per-monitor assignments only apply to the other screens.
 func _module_for_screen(i: int) -> String:
+	if i == 0:
+		return _modules[_idx]
 	var assigned := Settings.monitor_module(i)
-	return assigned if not assigned.is_empty() else _modules[_idx]
+	return assigned if assigned in _modules else _modules[_idx]
 
 func _apply_layout(win: Window, screen_idx: int) -> void:
 	var pos := DisplayServer.screen_get_position(screen_idx)

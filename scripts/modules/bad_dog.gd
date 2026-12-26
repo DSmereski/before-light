@@ -36,6 +36,8 @@ const CATEGORY := {3: "trash", 4: "inside", 6: "dig", 7: "good", 8: "inside"}
 var _rng := RandomNumberGenerator.new()
 var _backdrop_src: String = ""
 var _backdrop_tex: Texture2D = null
+var _sys_wp: String = ""
+var _sys_wp_checked := false
 
 var _mischief: float = 0.5
 var _mess: int = 7
@@ -397,6 +399,8 @@ func _finish() -> void:
 func _draw_backdrop(size: Vector2) -> void:
 	var src := str(params.get("backdrop", ""))
 	if src.is_empty():
+		src = _system_wallpaper()
+	if src.is_empty():
 		draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK, true)
 		return
 	if src != _backdrop_src:
@@ -410,6 +414,27 @@ func _draw_backdrop(size: Vector2) -> void:
 			if img != null:
 				_backdrop_tex = ImageTexture.create_from_image(img)
 	if _backdrop_tex != null:
-		draw_texture_rect(_backdrop_tex, Rect2(Vector2.ZERO, size), false)
+		# Cover the screen without distorting the picture (Windows "Fill").
+		var ts := _backdrop_tex.get_size()
+		var src_size := size / maxf(size.x / ts.x, size.y / ts.y)
+		draw_texture_rect_region(_backdrop_tex, Rect2(Vector2.ZERO, size), Rect2((ts - src_size) * 0.5, src_size))
 	else:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0.1, 0.12), true)
+
+## Current Windows desktop wallpaper path, from the registry.
+## Cached forever; empty on non-Windows or when unreadable -> caller falls back.
+func _system_wallpaper() -> String:
+	if _sys_wp_checked:
+		return _sys_wp
+	_sys_wp_checked = true
+	if OS.get_name() != "Windows":
+		return _sys_wp
+	var out: Array = []
+	if OS.execute("reg", PackedStringArray(["query", "HKCU\\Control Panel\\Desktop", "/v", "Wallpaper"]), out) != 0 or out.is_empty():
+		return _sys_wp
+	for line in str(out[0]).split("\n"):
+		var at := line.find("REG_SZ")
+		if at >= 0:
+			_sys_wp = line.substr(at + "REG_SZ".length()).strip_edges()
+			break
+	return _sys_wp

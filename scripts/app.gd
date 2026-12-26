@@ -29,55 +29,100 @@ func _ready() -> void:
 	_select(start if start in _all else (_all[0] if not _all.is_empty() else ""))
 
 func _build_ui() -> void:
-	# After Dark-era frame: silver Win95 chrome + blue title bar around the shell.
 	theme = Win95Theme.build()
 	var shell := PanelContainer.new()
 	shell.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(shell)
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 0)
 	shell.add_child(vbox)
-
-	var titlebar := Panel.new()
-	titlebar.theme_type_variation = "TitleBar"
-	titlebar.custom_minimum_size = Vector2(0, 26)
-	vbox.add_child(titlebar)
-	var tb := HBoxContainer.new()
-	tb.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	tb.offset_bottom = 26
-	tb.add_theme_constant_override("separation", 6)
-	titlebar.add_child(tb)
-	var tlabel := Label.new()
-	tlabel.text = "Before Light — After Dark"
-	tlabel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tb.add_child(tlabel)
-	for btext in ["—", "□", "×"]:
-		var b := Button.new()
-		b.text = btext
-		b.flat = true
-		b.focus_mode = Control.FOCUS_NONE
-		if btext == "×":
-			b.pressed.connect(func(): get_window().quit())
-		elif btext == "—":
-			b.pressed.connect(func(): get_window().mode = Window.MODE_MINIMIZED)
-		tb.add_child(b)
-	DisplayServer.window_set_title("Before Light — After Dark")
+	vbox.add_child(_build_titlebar())
 
 	var margin := MarginContainer.new()
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for m in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
-		margin.add_theme_constant_override(m, 12)
+		margin.add_theme_constant_override(m, 10)
 	vbox.add_child(margin)
 	var hbox := HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 12)
 	margin.add_child(hbox)
+	hbox.add_child(_build_list())
+	hbox.add_child(_build_monitor())
+	hbox.add_child(_build_settings())
+	_filter("")
+	_sync_monitor_controls()
 
-	# --- left: search + module list -------------------------------------
+
+## The window is borderless, so this bar also handles dragging and maximizing.
+func _build_titlebar() -> Control:
+	var bar := PanelContainer.new()
+	var grad := StyleBoxTexture.new()
+	grad.texture = Win95Theme.title_gradient()
+	grad.content_margin_left = 8
+	grad.content_margin_right = 3
+	grad.content_margin_top = 3
+	grad.content_margin_bottom = 3
+	bar.add_theme_stylebox_override("panel", grad)
+	bar.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+			if ev.double_click:
+				_toggle_maximized()
+			else:
+				get_window().start_drag())
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 2)
+	bar.add_child(row)
+	var caption := Label.new()
+	caption.text = "Before Light"
+	caption.add_theme_color_override("font_color", Color.WHITE)
+	var bold := FontVariation.new()
+	bold.base_font = theme.default_font
+	bold.variation_embolden = 0.6
+	caption.add_theme_font_override("font", bold)
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(caption)
+	row.add_child(_caption_button("min", func(): get_window().mode = Window.MODE_MINIMIZED))
+	row.add_child(_caption_button("max", _toggle_maximized))
+	row.add_child(_caption_button("close", func(): get_tree().quit()))
+	return bar
+
+
+func _toggle_maximized() -> void:
+	var w := get_window()
+	w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_MAXIMIZED else Window.MODE_MAXIMIZED
+
+
+func _caption_button(kind: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(24, 21)
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = {"min": "Minimize", "max": "Maximize", "close": "Close"}[kind]
+	b.pressed.connect(action)
+	b.draw.connect(_draw_caption.bind(b, kind))
+	return b
+
+
+func _draw_caption(b: Button, kind: String) -> void:
+	if kind == "min":
+		b.draw_rect(Rect2(7, 14, 8, 2), Color.BLACK)
+	elif kind == "max":
+		b.draw_rect(Rect2(6, 5, 12, 2), Color.BLACK)
+		b.draw_rect(Rect2(6, 5, 1, 11), Color.BLACK)
+		b.draw_rect(Rect2(17, 5, 1, 11), Color.BLACK)
+		b.draw_rect(Rect2(6, 15, 12, 1), Color.BLACK)
+	else:
+		for k in 9:
+			b.draw_rect(Rect2(7 + k, 6 + k, 2, 1), Color.BLACK)
+			b.draw_rect(Rect2(15 - k, 6 + k, 2, 1), Color.BLACK)
+
+
+func _build_list() -> Control:
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(260, 0)
-	hbox.add_child(left)
+	left.custom_minimum_size = Vector2(230, 0)
+	left.add_theme_constant_override("separation", 6)
 	var search := LineEdit.new()
-	search.placeholder_text = "Search modules…"
+	search.placeholder_text = "Search savers"
 	search.text_changed.connect(_on_search)
 	left.add_child(search)
 	_list = ItemList.new()
@@ -85,33 +130,61 @@ func _build_ui() -> void:
 	_list.select_mode = ItemList.SELECT_SINGLE
 	_list.item_selected.connect(func(i: int): _select(_shown[i]))
 	left.add_child(_list)
-	_filter("")
+	return left
 
-	# --- center: live preview --------------------------------------------
+
+## The preview sits in a 4:3 monitor, like the old Display Properties dialog.
+func _build_monitor() -> Control:
 	var center := VBoxContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hbox.add_child(center)
-	_title = Label.new()
+	center.add_theme_constant_override("separation", 8)
+	_title = _h("")
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	center.add_child(_title)
+	var aspect := AspectRatioContainer.new()
+	aspect.ratio = 4.0 / 3.0
+	aspect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.add_child(aspect)
+	var bezel := PanelContainer.new()
+	bezel.add_theme_stylebox_override("panel", Win95Theme.raised(18, 18))
+	aspect.add_child(bezel)
+	var glass := PanelContainer.new()
+	glass.add_theme_stylebox_override("panel", Win95Theme.sunken(Color.BLACK, 2, 2))
+	bezel.add_child(glass)
 	var pcontainer := SubViewportContainer.new()
 	pcontainer.stretch = true
-	pcontainer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	pcontainer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.add_child(pcontainer)
+	glass.add_child(pcontainer)
 	_preview_root = SubViewport.new()
-	_preview_root.size = Vector2i(960, 540)
 	_preview_root.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	pcontainer.add_child(_preview_root)
+	var launch := Button.new()
+	launch.text = "Run full screen"
+	launch.custom_minimum_size = Vector2(220, 36)
+	launch.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	launch.pressed.connect(_launch_wallpaper)
+	center.add_child(launch)
+	var hint := Label.new()
+	hint.text = "Space: next     Left arrow: previous     Esc: quit"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	center.add_child(hint)
+	return center
 
-	# --- right: settings ---------------------------------------------------
+
+func _build_settings() -> Control:
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(310, 0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var right := VBoxContainer.new()
-	right.custom_minimum_size = Vector2(300, 0)
-	hbox.add_child(right)
-	right.add_child(_h("Settings"))
-	right.add_child(_h("Playback speed"))
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 7)
+	scroll.add_child(right)
+
+	_mod_section = VBoxContainer.new()
+	_mod_section.add_theme_constant_override("separation", 6)
+	right.add_child(_mod_section)
+
+	right.add_child(_h("Playback"))
 	var speed_row := HBoxContainer.new()
-	right.add_child(speed_row)
 	var slider := HSlider.new()
 	slider.min_value = 0.25
 	slider.max_value = 3.0
@@ -127,45 +200,9 @@ func _build_ui() -> void:
 	speed_lbl.text = "%.2fx" % Settings.speed()
 	slider.value_changed.connect(func(v: float): speed_lbl.text = "%.2fx" % v)
 	speed_row.add_child(speed_lbl)
-
-	# Per-module controls (rebuilt whenever the selection changes; empty
-	# until the selected module exposes a `params` dict).
-	_mod_section = VBoxContainer.new()
-	right.add_child(_mod_section)
-	right.add_child(_h("Monitors"))
-	var mon_opt := OptionButton.new()
-	for i in DisplayServer.get_screen_count():
-		mon_opt.add_item("Monitor %d · %s" % [i + 1, str(DisplayServer.screen_get_size(i))])
-	mon_opt.item_selected.connect(func(i: int):
-		_cur_monitor = i
-		_sync_monitor_controls())
-	right.add_child(mon_opt)
-	_mon_opt = mon_opt
-
-	var res_row_lbl := Label.new()
-	res_row_lbl.text = "Resolution:"
-	right.add_child(res_row_lbl)
-	var res_opt := OptionButton.new()
-	_res_opt = res_opt
-	for preset in ["native (default)", "1920x1080", "2560x1440", "3440x1440", "5440x1440"]:
-		res_opt.add_item(preset)
-	res_opt.item_selected.connect(func(i: int):
-		var v := res_opt.get_item_text(i).split(" ")[0]
-		Settings.set_monitor_resolution(_cur_monitor, v))
-	right.add_child(res_opt)
-
-	var mod_row_lbl := Label.new()
-	mod_row_lbl.text = "Module on this monitor:"
-	right.add_child(mod_row_lbl)
-	var mod_opt := OptionButton.new()
-	_mod_opt = mod_opt
-	mod_opt.item_selected.connect(func(i: int):
-		Settings.set_monitor_module(_cur_monitor, mod_opt.get_item_text(i)))
-	right.add_child(mod_opt)
-	_sync_monitor_controls()
-
-	var ss := CheckButton.new()
-	ss.text = "Auto-cycle (slideshow)"
+	right.add_child(_row("Speed", speed_row))
+	var ss := CheckBox.new()
+	ss.text = "Change saver automatically"
 	ss.button_pressed = Settings.slideshow()
 	ss.toggled.connect(func(on: bool): Settings.set_value("slideshow", on))
 	right.add_child(ss)
@@ -173,43 +210,68 @@ func _build_ui() -> void:
 	interval.min_value = 5.0
 	interval.max_value = 600.0
 	interval.step = 5.0
-	interval.suffix = " s"
+	interval.suffix = "s"
 	interval.value = Settings.slide_interval()
 	interval.value_changed.connect(func(v: float): Settings.set_value("slide_interval", v))
-	right.add_child(interval)
+	right.add_child(_row("Every", interval))
 
-	right.add_child(_sep())
-	var launch := Button.new()
-	launch.text = "▶ Run as wallpaper"
-	launch.pressed.connect(_launch_wallpaper)
-	right.add_child(launch)
-	var hint := Label.new()
-	hint.text = "In wallpaper mode:\nF5 / → / Space = next\n← = previous\nEsc / Q = quit"
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	right.add_child(hint)
+	right.add_child(_h("Monitors"))
+	_mon_opt = OptionButton.new()
+	for i in DisplayServer.get_screen_count():
+		var sz := DisplayServer.screen_get_size(i)
+		_mon_opt.add_item("%d (%d x %d)" % [i + 1, sz.x, sz.y])
+	_mon_opt.item_selected.connect(func(i: int):
+		_cur_monitor = i
+		_sync_monitor_controls())
+	right.add_child(_row("Monitor", _mon_opt))
+	_res_opt = OptionButton.new()
+	for preset in ["native", "1920x1080", "2560x1440", "3440x1440", "5440x1440"]:
+		_res_opt.add_item(preset)
+	_res_opt.item_selected.connect(func(i: int):
+		Settings.set_monitor_resolution(_cur_monitor, _res_opt.get_item_text(i)))
+	right.add_child(_row("Resolution", _res_opt))
+	_mod_opt = OptionButton.new()
+	_mod_opt.add_item("Selected saver")
+	for n in _all:
+		_mod_opt.add_item(n.capitalize())
+	_mod_opt.item_selected.connect(func(i: int):
+		Settings.set_monitor_module(_cur_monitor, "" if i == 0 else _all[i - 1]))
+	right.add_child(_row("Shows", _mod_opt))
+	return scroll
+
+
+func _row(text: String, control: Control) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var l := Label.new()
+	l.text = text
+	l.custom_minimum_size = Vector2(105, 0)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(l)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if control is OptionButton:
+		control.clip_text = true
+	row.add_child(control)
+	return row
 
 
 func _h(text: String) -> Label:
 	var l := Label.new()
 	l.text = text
-	var f := ThemeDB.fallback_font
-	if f:
-		l.add_theme_font_override("font", f)
-	l.add_theme_font_size_override("font_size", 16)
+	var bold := FontVariation.new()
+	bold.base_font = theme.default_font
+	bold.variation_embolden = 0.6
+	l.add_theme_font_override("font", bold)
 	return l
-
-func _sep() -> Control:
-	var s := HSeparator.new()
-	return s
 
 func _filter(query: String) -> void:
 	_list.clear()
 	_shown.clear()
-	var q := query.strip_edges().to_lower()
+	var q := query.strip_edges().to_lower().replace(" ", "_")
 	for n in _all:
 		if q.is_empty() or n.contains(q):
 			_shown.append(n)
-			_list.add_item(n)
+			_list.add_item(n.capitalize())
 
 func _on_search(text: String) -> void:
 	_filter(text)
@@ -224,21 +286,20 @@ func _sync_monitor_controls() -> void:
 		if _res_opt.get_item_text(i).split(" ")[0] == cur_res:
 			_res_opt.select(i)
 			break
-	_mod_opt.clear()
-	for n in _all:
-		_mod_opt.add_item(n)
-	var assigned := Settings.monitor_module(_cur_monitor)
-	if assigned.is_empty():
-		assigned = _selected
-	if not assigned.is_empty() and assigned in _all:
-		_mod_opt.select(_all.find(assigned))
+	# Monitor 1 always runs whatever is selected in the list.
+	_mod_opt.disabled = _cur_monitor == 0
+	var assigned := "" if _cur_monitor == 0 else Settings.monitor_module(_cur_monitor)
+	_mod_opt.select(_all.find(assigned) + 1)
 
 func _select(name: String) -> void:
 	if name.is_empty() or not name in _all:
 		return
 	_selected = name
 	Settings.set_last_module(name)
-	_title.text = name
+	_title.text = name.capitalize()
+	if name in _shown:
+		_list.select(_shown.find(name))
+		_list.ensure_current_is_visible()
 	if name not in _inst_cache:
 		_inst_cache[name] = load(Registry.scene_path(name))
 	if _preview_inst != null:
@@ -278,15 +339,13 @@ func _rebuild_module_controls() -> void:
 	var params: Dictionary = _preview_inst.params
 	if params.is_empty():
 		return
-	_mod_section.add_child(_h("Module settings"))
+	_mod_section.add_child(_h(_selected.capitalize() + " settings"))
 	for key in params.keys():
 		_mod_section.add_child(_param_row(key, params[key]))
 
 ## One settings row for a single param. Plain scalars get an inferred slider
 ## range; modules may instead use {"value": x, "min": a, "max": b, "step": s}.
 func _param_row(key: String, raw) -> Control:
-	var row := VBoxContainer.new()
-	row.add_theme_constant_override("separation", 2)
 	var val = raw
 	var vmin := -1.0
 	var vmax := 1.0
@@ -297,19 +356,17 @@ func _param_row(key: String, raw) -> Control:
 		vmin = float(raw.get("min", -abs(float(val)) * 2.0 - 1.0))
 		vmax = float(raw.get("max", abs(float(val)) * 2.0 + 1.0))
 		vstep = float(raw.get("step", 0.0))
-	var lbl := Label.new()
-	lbl.text = key.replace("_", " ").capitalize()
-	row.add_child(lbl)
+	var text := key.capitalize()
 	if val is bool:
-		var cb := CheckButton.new()
+		var cb := CheckBox.new()
 		cb.button_pressed = val
 		cb.toggled.connect(func(on: bool): _set_param(key, on))
-		row.add_child(cb)
+		return _row(text, cb)
 	elif val is Color:
 		var cp := ColorPickerButton.new()
 		cp.color = val
 		cp.color_changed.connect(func(c: Color): _set_param(key, c))
-		row.add_child(cp)
+		return _row(text, cp)
 	elif val is int or val is float:
 		if not meta:
 			var lim := maxf(2.0, absf(float(val)) * 2.0)
@@ -339,15 +396,13 @@ func _param_row(key: String, raw) -> Control:
 				_set_param(key, v))
 			hrow.add_child(sl)
 			hrow.add_child(vl)
-		row.add_child(hrow)
+		return _row(text, hrow)
 	elif val is String:
 		var le := LineEdit.new()
 		le.text = val
 		le.text_changed.connect(func(t: String): _set_param(key, t))
-		row.add_child(le)
-	else:
-		lbl.text += " (unsupported)"
-	return row
+		return _row(text, le)
+	return _row(text + " (unsupported)", Control.new())
 
 func _set_param(key: String, value) -> void:
 	if _selected.is_empty() or _preview_inst == null:
